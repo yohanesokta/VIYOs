@@ -1,0 +1,3 @@
+[submodule "runit-rs"]
+	path = runit-rs
+	url = https://github.com/yohanesokta/runit-rs.git

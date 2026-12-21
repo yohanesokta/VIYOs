@@ -1,0 +1,32 @@
+version: 1
+
+service:
+  name: elogind
+  startup: true
+  after:
+    - udevd
+    - dbus
+
+process:
+  command: /bin/sh
+  args:
+    - -c
+    - |
+      mkdir -p /run/systemd
+      if [ -x /usr/libexec/elogind ]; then
+        exec /usr/libexec/elogind
+      elif [ -x /lib/elogind/elogind ]; then
+        exec /lib/elogind/elogind
+      elif [ -x /usr/lib/elogind/elogind ]; then
+        exec /usr/lib/elogind/elogind
+      else
+        echo "elogind binary not found" >&2
+        exit 1
+      fi
+  working_directory: /
+  environment: []
+
+restart:
+  policy: always
+  delay: 2s
+  max_retries: 10

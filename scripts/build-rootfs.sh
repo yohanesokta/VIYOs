@@ -140,7 +140,22 @@ apt-get install -y --no-install-recommends \
     nano \
     dhcpcd \
     iputils-ping \
-    sudo
+    sudo \
+    dbus \
+    dbus-x11 \
+    elogind \
+    libpam-elogind \
+    xserver-xorg \
+    xserver-xorg-video-all \
+    xserver-xorg-input-all \
+    xinit \
+    x11-xserver-utils \
+    xfce4 \
+    xfce4-goodies \
+    lightdm \
+    lightdm-gtk-greeter \
+    accountsservice \
+    fonts-dejavu-core
 
 # Pastikan systemd tidak terpasang
 if dpkg -l systemd 2>/dev/null | grep -q "^ii"; then
@@ -160,6 +175,13 @@ chmod 0750 /etc/runitrs /etc/runitrs/services /var/log/runitrs
 
 # Set password root default: viyos
 echo "root:viyos" | chpasswd
+
+# Buat user live default (viyos:viyos) untuk login LightDM / XFCE
+if ! id -u viyos >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -G sudo,runitrs,video,audio,plugdev viyos || \
+        useradd -m -s /bin/bash -G sudo,runitrs viyos
+fi
+echo "viyos:viyos" | chpasswd
 
 apt-get clean
 rm -rf /var/lib/apt/lists/*

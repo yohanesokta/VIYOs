@@ -1,0 +1,13 @@
+#!/bin/sh
+set -u
+
+MODE="poweroff"
+for arg in "$@"; do
+    case "$arg" in
+        -r|--reboot) MODE="reboot" ;;
+        -h|-P|--poweroff|--halt) MODE="poweroff" ;;
+        -H) MODE="halt" ;;
+    esac
+done
+
+exec "/usr/sbin/${MODE}"

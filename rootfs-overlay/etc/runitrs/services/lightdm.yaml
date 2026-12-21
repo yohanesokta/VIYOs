@@ -1,0 +1,25 @@
+version: 1
+
+service:
+  name: lightdm
+  startup: true
+  after:
+    - udevd
+    - fstab
+    - dbus
+    - elogind
+
+process:
+  command: /bin/sh
+  args:
+    - -c
+    - |
+      mkdir -p /var/log/lightdm /var/lib/lightdm /run/lightdm
+      exec /usr/sbin/lightdm
+  working_directory: /
+  environment: []
+
+restart:
+  policy: always
+  delay: 3s
+  max_retries: 10

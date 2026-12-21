@@ -1,0 +1,23 @@
+# Build artifacts & intermediate files
+work/
+output/
+*.iso
+*.img
+*.squashfs
+*.log
+*.tar.gz
+
+# Downloaded runitrs release artifacts (fetched by setup.sh)
+init/runitrs
+init/runitrsd
+init/.runitrs.sha256
+init/install.sh
+init/LICENSE
+init/README.md
+init/nginx.yaml
+
+# Editor / OS junk
+.DS_Store
+*.swp
+*.swo
+*~

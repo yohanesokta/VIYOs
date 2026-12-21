@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ==============================================================================
+# VIYOs - Build Debian RootFS without systemd (using runitrs as PID 1)
+# ==============================================================================
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+if [[ "$(id -u)" -ne 0 ]]; then
+    echo "Error: jalankan script ini sebagai root (contoh: sudo ./scripts/build-rootfs.sh)" >&2
+    exit 1
+fi
+
+# Load configuration
+CONF_FILE="${PROJECT_ROOT}/config/distro.conf"
+if [[ ! -f "$CONF_FILE" ]]; then
+    echo "Error: ${CONF_FILE} tidak ditemukan. Jalankan ./setup.sh terlebih dahulu." >&2
+    exit 1
+fi
+# shellcheck source=/dev/null
+source "$CONF_FILE"
+
+ROOTFS_DIR="${PROJECT_ROOT}/work/rootfs"
+OVERLAY_DIR="${PROJECT_ROOT}/rootfs-overlay"
+RUNITRS_CLI="${PROJECT_ROOT}/init/runitrs"
+RUNITRS_DAEMON="${PROJECT_ROOT}/init/runitrsd"
+
+if [[ ! -x "$RUNITRS_CLI" || ! -x "$RUNITRS_DAEMON" ]]; then
+    echo "Error: init/runitrs atau init/runitrsd tidak ditemukan. Jalankan ./setup.sh terlebih dahulu." >&2
+    exit 1
+fi
+
+CLEAN_BUILD=false
+if [[ "${1:-}" == "--clean" ]]; then
+    CLEAN_BUILD=true
+fi
+
+cleanup() {
+    set +e
+    for mp in "${ROOTFS_DIR}/dev/pts" "${ROOTFS_DIR}/dev" "${ROOTFS_DIR}/proc" "${ROOTFS_DIR}/sys"; do
+        if mountpoint -q "$mp" 2>/dev/null; then
+            umount -lf "$mp" 2>/dev/null || true
+        fi
+    done
+}
+trap cleanup EXIT
+
+if [[ "$CLEAN_BUILD" == true && -d "$ROOTFS_DIR" ]]; then
+    echo "[INFO] Membersihkan ${ROOTFS_DIR}..."
+    rm -rf "$ROOTFS_DIR"
+fi
+mkdir -p "$ROOTFS_DIR"
+
+# 1. Bootstrap Debian base (without systemd)
+if [[ ! -x "${ROOTFS_DIR}/usr/bin/apt-get" ]]; then
+    echo "[INFO] Bootstrapping Debian (${DEBIAN_SUITE} / ${DEBIAN_ARCH}) ke ${ROOTFS_DIR}..."
+
+    # Workaround for CachyOS where `pacman-conf Architecture` outputs multiple lines
+    # (x86_64, x86_64_v2, x86_64_v3, x86_64_v4) and confuses debootstrap.
+    if ! command -v dpkg >/dev/null 2>&1 && [[ ! -e /usr/share/debootstrap/arch ]]; then
+        CUSTOM_DEBOOTSTRAP_DIR="${PROJECT_ROOT}/work/debootstrap"
+        rm -rf "$CUSTOM_DEBOOTSTRAP_DIR"
+        mkdir -p "$CUSTOM_DEBOOTSTRAP_DIR"
+        ln -s /usr/share/debootstrap/* "$CUSTOM_DEBOOTSTRAP_DIR/"
+        echo "${DEBIAN_ARCH}" > "${CUSTOM_DEBOOTSTRAP_DIR}/arch"
+        export DEBOOTSTRAP_DIR="$CUSTOM_DEBOOTSTRAP_DIR"
+    fi
+
+    debootstrap \
+        --arch="${DEBIAN_ARCH}" \
+        --variant=minbase \
+        --exclude=systemd,systemd-sysv \
+        "${DEBIAN_SUITE}" \
+        "${ROOTFS_DIR}" \
+        "${DEBIAN_MIRROR}"
+else
+    echo "[INFO] RootFS sudah ada di ${ROOTFS_DIR}, melewati debootstrap (pakai --clean untuk ulang)."
+fi
+
+# 2. Apply rootfs-overlay (includes /etc/apt/preferences.d/no-systemd & /usr/sbin/init)
+echo "[INFO] Menyalin rootfs-overlay..."
+cp -a "${OVERLAY_DIR}/." "${ROOTFS_DIR}/"
+chmod 0755 "${ROOTFS_DIR}/usr/sbin/init"
+
+# 3. Install runitrs & runitrsd binaries (Debian usrmerge: /bin -> /usr/bin)
+echo "[INFO] Memasang binary runitrs & runitrsd ke /usr/bin/..."
+install -m 0750 "$RUNITRS_CLI" "${ROOTFS_DIR}/usr/bin/runitrs"
+install -m 0750 "$RUNITRS_DAEMON" "${ROOTFS_DIR}/usr/bin/runitrsd"
+
+# 4. Configure basic system files
+echo "${HOSTNAME:-viyos}" > "${ROOTFS_DIR}/etc/hostname"
+
+cat > "${ROOTFS_DIR}/etc/hosts" <<EOF
+127.0.0.1   localhost
+127.0.1.1   ${HOSTNAME:-viyos}
+EOF
+
+cat > "${ROOTFS_DIR}/etc/apt/sources.list" <<EOF
+deb ${DEBIAN_MIRROR} ${DEBIAN_SUITE} main contrib non-free-firmware
+deb ${DEBIAN_MIRROR}-security ${DEBIAN_SUITE}-security main contrib non-free-firmware
+deb ${DEBIAN_MIRROR} ${DEBIAN_SUITE}-updates main contrib non-free-firmware
+EOF
+
+cat > "${ROOTFS_DIR}/etc/os-release" <<EOF
+PRETTY_NAME="${DISTRO_NAME} ${DISTRO_VERSION} (${DEBIAN_SUITE})"
+NAME="${DISTRO_NAME}"
+VERSION_ID="${DISTRO_VERSION}"
+VERSION="${DISTRO_VERSION}"
+ID=${DISTRO_ID}
+ID_LIKE=debian
+EOF
+
+# 5. Mount virtual filesystems & configure inside chroot
+echo "[INFO] Mounting chroot virtual filesystems..."
+mount --bind /dev "${ROOTFS_DIR}/dev"
+mount --bind /dev/pts "${ROOTFS_DIR}/dev/pts"
+mount -t proc proc "${ROOTFS_DIR}/proc"
+mount -t sysfs sysfs "${ROOTFS_DIR}/sys"
+
+cp /etc/resolv.conf "${ROOTFS_DIR}/etc/resolv.conf" 2>/dev/null || true
+
+echo "[INFO] Menginstal kernel, live-boot, dan paket dasar di dalam chroot (tanpa systemd)..."
+chroot "${ROOTFS_DIR}" /bin/bash -euo pipefail -c '
+export DEBIAN_FRONTEND=noninteractive
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+apt-get update
+apt-get install -y --no-install-recommends \
+    passwd \
+    linux-image-amd64 \
+    live-boot \
+    udev \
+    kmod \
+    procps \
+    iproute2 \
+    util-linux \
+    nano \
+    dhcpcd \
+    iputils-ping \
+    sudo
+
+# Pastikan systemd tidak terpasang
+if dpkg -l systemd 2>/dev/null | grep -q "^ii"; then
+    echo "ERROR: systemd terdeteksi terpasang!" >&2
+    exit 1
+fi
+
+# Pastikan group runitrs ada dan permission sesuai
+if ! getent group runitrs >/dev/null 2>&1; then
+    groupadd --system runitrs
+fi
+chown root:runitrs /usr/bin/runitrs /usr/bin/runitrsd
+chmod 0750 /usr/bin/runitrs /usr/bin/runitrsd
+mkdir -p /etc/runitrs/services /var/log/runitrs
+chown -R root:runitrs /etc/runitrs /var/log/runitrs
+chmod 0750 /etc/runitrs /etc/runitrs/services /var/log/runitrs
+
+# Set password root default: viyos
+echo "root:viyos" | chpasswd
+
+apt-get clean
+rm -rf /var/lib/apt/lists/*
+'
+
+echo "[OK] RootFS ${DISTRO_NAME} selesai dibangun di ${ROOTFS_DIR} (tanpa systemd, init=/sbin/init -> runitrsd)."
+echo "     Login default: user=root, password=viyos"

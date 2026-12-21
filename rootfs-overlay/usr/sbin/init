@@ -1,0 +1,23 @@
+#!/bin/sh
+# Early boot wrapper for VIYOs — prepares virtual filesystems then execs runitrsd as PID 1.
+set -eu
+
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+# Ensure virtual/runtime filesystems exist before runitrsd binds /dev/shm/runitrs.sock
+mkdir -p /proc /sys /dev /dev/pts /dev/shm /run /tmp /var/log/runitrs
+
+mountpoint -q /proc    || mount -t proc proc /proc
+mountpoint -q /sys     || mount -t sysfs sysfs /sys
+mountpoint -q /dev/pts || mount -t devpts devpts /dev/pts
+mountpoint -q /dev/shm || mount -t tmpfs -o mode=1777 tmpfs /dev/shm
+mountpoint -q /run     || mount -t tmpfs -o mode=0755 tmpfs /run
+mountpoint -q /tmp     || mount -t tmpfs -o mode=1777 tmpfs /tmp
+
+# Set hostname if configured
+if [ -f /etc/hostname ]; then
+    hostname -F /etc/hostname 2>/dev/null || true
+fi
+
+# Hand over PID 1 to runitrsd
+exec /bin/runitrsd

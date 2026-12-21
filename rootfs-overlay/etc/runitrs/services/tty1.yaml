@@ -1,0 +1,22 @@
+version: 1
+
+service:
+  name: tty1
+  startup: true
+  after:
+    - udevd
+
+process:
+  command: /sbin/agetty
+  args:
+    - --noclear
+    - tty1
+    - linux
+  working_directory: /
+  environment:
+    - TERM=linux
+
+restart:
+  policy: always
+  delay: 1s
+  max_retries: 100

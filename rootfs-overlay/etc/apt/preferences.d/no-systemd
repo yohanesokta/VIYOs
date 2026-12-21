@@ -1,0 +1,4 @@
+# Prevent systemd from ever being installed on VIYOs
+Package: systemd systemd-sysv systemd-timesyncd systemd-resolved
+Pin: release *
+Pin-Priority: -1

@@ -1,0 +1,119 @@
+Panduan Kustomisasi VIYOs (Debian + runitrs, tanpa systemd)
+
+Struktur project yang sering disentuh:
+- setup.sh : cek/install dependensi host dan download binary runitrs
+- config/distro.conf : nama distro, versi, suite Debian, mirror
+- rootfs-overlay/ : file tambahan yang disalin langsung ke / di dalam rootfs
+  - etc/apt/preferences.d/no-systemd : blokir systemd agar tidak ikut terpasang
+  - etc/runitrs/services/*.yaml : daftar service yang dikelola runitrsd
+  - usr/sbin/init : early mount (/proc, /sys, /dev/shm) lalu exec runitrsd
+- scripts/build-rootfs.sh : bootstrap Debian dan instal paket di chroot
+- scripts/build-iso.sh : buat SquashFS dan ISO bootable dengan GRUB
+- scripts/test-qemu.sh : uji boot ISO di QEMU
+
+
+1. Menambahkan atau Mengubah Package Debian
+
+Buka scripts/build-rootfs.sh lalu cari bagian apt-get install -y --no-install-recommends di dalam chroot. Tambahkan nama paket Debian yang kamu mau di sana, misalnya htop, curl, vim, git, openssh-server, dll.
+
+Contoh:
+  apt-get install -y --no-install-recommends \
+      passwd \
+      linux-image-amd64 \
+      live-boot \
+      udev \
+      kmod \
+      procps \
+      iproute2 \
+      util-linux \
+      nano \
+      sudo \
+      htop \
+      curl \
+      vim
+
+Catatan soal systemd:
+File rootfs-overlay/etc/apt/preferences.d/no-systemd mem-pin paket systemd, systemd-sysv, systemd-timesyncd, dan systemd-resolved ke priority -1. Jadi kalau ada paket yang memaksa butuh systemd, apt-get akan menolak instalasinya daripada diam-diam memasang systemd.
+
+Setelah mengubah daftar paket, jalankan ulang:
+  sudo ./scripts/build-rootfs.sh
+  sudo ./scripts/build-iso.sh
+
+
+2. Menambahkan Service Baru di runitrs
+
+Semua service dibaca runitrsd dari /etc/runitrs/services/*.yaml. Untuk menambah service permanen ke dalam ISO, buat file .yaml baru di rootfs-overlay/etc/runitrs/services/<nama-service>.yaml.
+
+Format YAML (version: 1):
+  version: 1
+
+  service:
+    name: nama-service
+    startup: true            # true = otomatis jalan saat boot, false = manual
+    after:                   # wajib ada; isi [] kalau tidak ada dependensi
+      - udevd
+
+  process:
+    command: /usr/bin/myapp
+    args:
+      - --flag
+    working_directory: /
+    environment: []          # contoh: ["KEY=VALUE"]
+
+  restart:
+    policy: on-failure       # pilihan: never, always, on-failure
+    delay: 3s
+    max_retries: 5
+
+Beberapa hal yang perlu diperhatikan:
+- Field after wajib ada meskipun kosong (after: []).
+- Proses service harus berjalan di foreground (jangan daemonize/fork ke background), karena runitrsd memantau PID child-nya langsung.
+
+Kalau cuma menambah atau mengedit file YAML service, tidak perlu mengulang apt-get di chroot. Cukup salin ke work/rootfs lalu rebuild ISO:
+  sudo cp -a rootfs-overlay/etc/runitrs/services/. work/rootfs/etc/runitrs/services/
+  sudo ./scripts/build-iso.sh
+
+Saat sistem sudah boot (di QEMU atau mesin target), service bisa dikelola dengan:
+  runitrs list
+  runitrs status <nama-service>
+  runitrs start <nama-service>
+  runitrs stop <nama-service>
+
+Log daemon dan service ada di /var/log/runitrs/.
+
+
+3. Meng-custom Sistem Lainnya
+
+Menambah file atau konfigurasi ke dalam OS (rootfs-overlay/):
+Apa pun yang kamu taruh di rootfs-overlay/ akan disalin ke / di rootfs. Misalnya:
+- rootfs-overlay/etc/motd : pesan setelah login
+- rootfs-overlay/etc/profile.d/... : environment atau alias shell global
+- rootfs-overlay/usr/local/bin/... : script atau binary tambahan kamu
+
+Penting untuk Debian usrmerge: jangan buat folder rootfs-overlay/bin/ atau rootfs-overlay/sbin/. Taruh selalu ke rootfs-overlay/usr/bin/, rootfs-overlay/usr/sbin/, atau rootfs-overlay/usr/lib/.
+
+Mengubah nama distro, hostname, versi, atau suite Debian:
+Edit config/distro.conf (DISTRO_NAME, DISTRO_ID, DISTRO_VERSION, HOSTNAME, DEBIAN_SUITE, DEBIAN_MIRROR). Kalau mengubah DEBIAN_SUITE (misalnya dari bookworm ke trixie), jalankan rebuild bersih:
+  sudo ./scripts/build-rootfs.sh --clean
+
+Mengubah password root atau menambah user:
+Edit scripts/build-rootfs.sh di bagian chroot. Ubah baris echo "root:viyos" | chpasswd ke password yang kamu mau. Kalau mau menambah user biasa yang juga boleh menjalankan CLI runitrs:
+  useradd -m -s /bin/bash -G sudo,runitrs namauser
+  echo "namauser:password" | chpasswd
+
+Mengubah boot menu atau parameter kernel GRUB:
+Edit bagian grub.cfg di scripts/build-iso.sh, lalu jalankan sudo ./scripts/build-iso.sh.
+
+Update versi binary runitrs:
+Ubah RUNITRS_BIN dan RUNITRS_BIN_SHA di setup.sh, lalu jalankan:
+  ./setup.sh
+  sudo ./scripts/build-rootfs.sh
+  sudo ./scripts/build-iso.sh
+
+
+4. Alur Build dan Test Sehari-hari
+
+1. Ubah config, paket, overlay, atau service
+2. sudo ./scripts/build-rootfs.sh    (pakai --clean kalau mau bootstrap dari nol)
+3. sudo ./scripts/build-iso.sh       (hasilnya di output/viyos-0.1.0-amd64.iso)
+4. ./scripts/test-qemu.sh            (atau NOGUI=1 ./scripts/test-qemu.sh)

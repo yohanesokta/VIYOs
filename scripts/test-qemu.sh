@@ -28,16 +28,16 @@ else
     echo "[WARN] /dev/kvm tidak dapat diakses, menjalankan QEMU tanpa KVM (lebih lambat)."
 fi
 
-SERIAL_ARGS=()
+DISPLAY_ARGS=(-device virtio-vga-gl -display gtk,gl=on)
 if [[ "${NOGUI:-0}" == "1" ]]; then
-    SERIAL_ARGS=(-nographic)
+    DISPLAY_ARGS=(-nographic)
 fi
 
 echo "[INFO] Menjalankan QEMU dengan ISO: ${ISO_FILE}..."
 exec qemu-system-x86_64 \
     "${KVM_ARGS[@]}" \
-    -m 2048 \
-    -smp 2 \
+    -m "${QEMU_RAM:-2048}" \
+    -smp "${QEMU_SMP:-4}" \
     -cdrom "$ISO_FILE" \
     -boot d \
-    "${SERIAL_ARGS[@]}"
+    "${DISPLAY_ARGS[@]}"

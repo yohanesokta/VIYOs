@@ -138,6 +138,8 @@ apt-get install -y --no-install-recommends \
     ifupdown \
     util-linux \
     nano \
+    curl \
+    ca-certificates \
     dhcpcd \
     iputils-ping \
     sudo \
@@ -152,10 +154,27 @@ apt-get install -y --no-install-recommends \
     x11-xserver-utils \
     xfce4 \
     xfce4-goodies \
+    xfce4-whiskermenu-plugin \
+    xfce4-panel-profiles \
+    xfce4-docklike-plugin \
+    gtk2-engines-murrine \
     lightdm \
     lightdm-gtk-greeter \
     accountsservice \
-    fonts-dejavu-core
+    fonts-dejavu-core \
+    fonts-jetbrains-mono \
+    fonts-roboto \
+    librsvg2-common \
+    picom \
+    rofi
+
+# Tambahkan repository resmi Brave Browser dan instal brave-browser
+curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg \
+    https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main" \
+    > /etc/apt/sources.list.d/brave-browser-release.list
+apt-get update
+apt-get install -y --no-install-recommends brave-browser
 
 # Pastikan systemd tidak terpasang
 if dpkg -l systemd 2>/dev/null | grep -q "^ii"; then
@@ -186,6 +205,10 @@ echo "viyos:viyos" | chpasswd
 apt-get clean
 rm -rf /var/lib/apt/lists/*
 '
+
+if [[ "${ENABLE_RICING:-true}" == "true" && -x "${SCRIPT_DIR}/apply-ricing.sh" ]]; then
+    "${SCRIPT_DIR}/apply-ricing.sh"
+fi
 
 echo "[OK] RootFS ${DISTRO_NAME} selesai dibangun di ${ROOTFS_DIR} (tanpa systemd, init=/sbin/init -> runitrsd)."
 echo "     Login default: user=root, password=viyos"

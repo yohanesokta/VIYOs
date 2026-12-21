@@ -61,22 +61,22 @@ else
     echo "[WARN] /dev/kvm tidak dapat diakses, menjalankan QEMU tanpa KVM."
 fi
 
-SERIAL_ARGS=()
+DISPLAY_ARGS=(-device virtio-vga-gl -display gtk,gl=on)
 if [[ "${NOGUI:-0}" == "1" ]]; then
-    SERIAL_ARGS=(-nographic)
+    DISPLAY_ARGS=(-nographic)
 fi
 
 echo "[INFO] Booting langsung dari ${IMG_FILE} (tanpa build ISO)..."
 QEMU_CMD=(
     qemu-system-x86_64
     "${KVM_ARGS[@]}"
-    -m 2048
-    -smp 2
+    -m "${QEMU_RAM:-2048}"
+    -smp "${QEMU_SMP:-4}"
     -kernel "$VMLINUZ"
     -initrd "$INITRD"
-    -drive "file=${IMG_FILE},format=raw,if=virtio"
+    -drive "file=${IMG_FILE},format=raw,if=virtio,cache=writeback"
     -append "root=/dev/vda rw console=ttyS0,115200 console=tty0"
-    "${SERIAL_ARGS[@]}"
+    "${DISPLAY_ARGS[@]}"
 )
 
 if [[ "$(id -u)" -eq 0 && -n "${SUDO_USER:-}" ]]; then

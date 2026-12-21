@@ -135,6 +135,7 @@ apt-get install -y --no-install-recommends \
     kmod \
     procps \
     iproute2 \
+    ifupdown \
     util-linux \
     nano \
     dhcpcd \

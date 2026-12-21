@@ -1,0 +1,39 @@
+version: 1
+
+service:
+  name: networking
+  startup: true
+  after:
+    - udevd
+    - fstab
+
+process:
+  command: /bin/sh
+  args:
+    - -c
+    - |
+      mkdir -p /run/network
+      ip link set lo up || true
+      if command -v ifup >/dev/null 2>&1; then
+        ifup -a || true
+      fi
+      # Fallback: bring up any remaining wired interface via dhclient
+      for iface in /sys/class/net/*; do
+        name="$(basename "$iface")"
+        [ "$name" = "lo" ] && continue
+        if ! ip -4 addr show dev "$name" | grep -q "inet "; then
+          ip link set "$name" up || true
+          if command -v dhcpcd >/dev/null 2>&1; then
+            dhcpcd -1 "$name" || true
+          elif command -v dhclient >/dev/null 2>&1; then
+            dhclient -1 "$name" || true
+          fi
+        fi
+      done
+  working_directory: /
+  environment: []
+
+restart:
+  policy: on-failure
+  delay: 3s
+  max_retries: 3

@@ -1,0 +1,22 @@
+version: 1
+
+service:
+  name: fstab
+  startup: true
+  after:
+    - udevd
+
+process:
+  command: /bin/sh
+  args:
+    - -c
+    - |
+      udevadm settle --timeout=5 2>/dev/null || true
+      mount -a -O no_netdev
+  working_directory: /
+  environment: []
+
+restart:
+  policy: never
+  delay: 1s
+  max_retries: 1

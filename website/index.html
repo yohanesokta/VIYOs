@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VIYOs -- Lightweight Linux Operating System</title>
+  <link rel="icon" type="image/svg+xml" href="viyos.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="header-left">
+        <img src="viyos.svg" alt="VIYOs Logo" class="brand-logo">
+        <div>
+          <div class="site-title">VIYOs</div>
+          <div class="site-subtitle">The Lightweight Debian-Based Linux (Making For Learning)</div>
+        </div>
+      </div>
+      <nav class="navbar">
+        <a href="#overview">Overview</a> |
+        <a href="#specs">Specifications</a> |
+        <a href="#services">Services</a> |
+        <a href="#build">Build Guide</a> |
+        <a href="https://github.com/yohanesokta/runit-rs" target="_blank" rel="noopener">runit-rs</a>
+      </nav>
+    </header>
+
+    <div class="breadcrumb">
+      <a href="#overview">viyos</a> / <a href="#overview">releases</a> / v0.1.0 (amd64)
+    </div>
+
+    <hr>
+
+    <main>
+      <section id="overview">
+        <h1>VIYOs -- Lightweight Linux Operating System</h1>
+
+        <div class="notice-box">
+          <strong>Note:</strong>
+          &ldquo;Replacing <code>systemd</code> makes booting faster. Everything else? Harder.&rdquo;<br>
+          <span class="notice-sub">(Mengganti <code>systemd</code> bikin booting lebih cepat &mdash; selain itu, lebih
+            susah. Tapi setidaknya kita tahu persis apa yang jalan di PID 1.)</span>
+        </div>
+
+        <p>
+          <strong>VIYOs</strong> is an experimental, Debian-based Linux distribution using
+          <strong>runitrs</strong> (<code>runitrsd</code> written in Rust) as the init system,
+          paired with <code>elogind</code>, <code>dbus</code>, <code>NetworkManager</code>, and a Windows 11 Dark
+          XFCE desktop environment.
+        </p>
+      </section>
+
+      <section id="specs">
+        <h2>PC Specifications (Hardware Requirements)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Hardware</th>
+              <th>Requirement</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>CPU</strong></td>
+              <td><code>x86_64 (amd64)</code>, 1 Core</td>
+              <td>2+ Cores recommended for desktop use</td>
+            </tr>
+            <tr>
+              <td><strong>RAM</strong></td>
+              <td>Minimum 500 MB</td>
+              <td>1&ndash;2 GB recommended for XFCE + Brave Browser</td>
+            </tr>
+            <tr>
+              <td><strong>Disk</strong></td>
+              <td>Minimum 2 GB</td>
+              <td>Rootfs ~1.1 GB; Live ISO boots from CD/USB</td>
+            </tr>
+            <tr>
+              <td><strong>Display</strong></td>
+              <td>LCD Display Optional</td>
+              <td>Runs with XFCE GUI or headless via <code>ttyS0</code> serial</td>
+            </tr>
+            <tr>
+              <td><strong>Internet</strong></td>
+              <td>Fastest 1 Gbps</td>
+              <td>Ethernet DHCP via <code>NetworkManager</code> / <code>ifupdown</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="services">
+        <h2>Boot Services (<code>/etc/runitrs/services/</code>)</h2>
+        <p>Every daemon at boot is defined as a plain YAML unit file:</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Service</th>
+              <th>Dependencies (<code>after</code>)</th>
+              <th>Role</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>udevd.yaml</code></td>
+              <td><code>[]</code></td>
+              <td>Device manager (<code>systemd-udevd</code>)</td>
+            </tr>
+            <tr>
+              <td><code>fstab.yaml</code></td>
+              <td><code>[udevd]</code></td>
+              <td>Trigger udev tags &amp; mount local filesystems</td>
+            </tr>
+            <tr>
+              <td><code>networking.yaml</code></td>
+              <td><code>[udevd, fstab]</code></td>
+              <td>Bring up <code>lo</code> and interfaces via <code>ifup</code> / <code>dhcpcd</code></td>
+            </tr>
+            <tr>
+              <td><code>dbus.yaml</code></td>
+              <td><code>[udevd, fstab]</code></td>
+              <td>System D-Bus message bus</td>
+            </tr>
+            <tr>
+              <td><code>elogind.yaml</code></td>
+              <td><code>[udevd, dbus]</code></td>
+              <td>User session &amp; seat management</td>
+            </tr>
+            <tr>
+              <td><code>networkmanager.yaml</code></td>
+              <td><code>[udevd, fstab, dbus, elogind]</code></td>
+              <td>NetworkManager daemon for <code>nm-applet</code></td>
+            </tr>
+            <tr>
+              <td><code>lightdm.yaml</code></td>
+              <td><code>[udevd, fstab, dbus, elogind]</code></td>
+              <td>Graphical display manager &amp; XFCE login</td>
+            </tr>
+            <tr>
+              <td><code>tty1.yaml</code> / <code>ttyS0.yaml</code></td>
+              <td><code>[udevd]</code></td>
+              <td>Console &amp; serial login prompts</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="build">
+        <h2>Build &amp; Test Workflow</h2>
+        <pre><code># 1. Install host dependencies &amp; fetch runitrs binaries
+./setup.sh
+
+# 2. Build Debian rootfs without systemd
+sudo ./scripts/build-rootfs.sh
+
+# 3. Fast dev boot in QEMU (ext4 image, no ISO repack needed)
+sudo ./scripts/dev-qemu.sh
+
+# 4. Build bootable Live ISO (SquashFS + GRUB BIOS/UEFI)
+sudo ./scripts/build-iso.sh
+./scripts/test-qemu.sh</code></pre>
+        <p>
+          Default Live Login &mdash; Desktop: <code>viyos</code> / <code>viyos</code> &middot; Root: <code>root</code> /
+          <code>viyos</code>
+        </p>
+      </section>
+    </main>
+
+    <hr>
+
+    <footer class="footer">
+      VIYOs &mdash; Copyright &copy; 2026 Yohanes Oktanio. Proprietary &amp; Private.
+    </footer>
+  </div>
+</body>
+
+</html>

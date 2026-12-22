@@ -110,6 +110,7 @@ VERSION_ID="${DISTRO_VERSION}"
 VERSION="${DISTRO_VERSION}"
 ID=${DISTRO_ID}
 ID_LIKE=debian
+LOGO=viyos
 EOF
 
 # 5. Mount virtual filesystems & configure inside chroot

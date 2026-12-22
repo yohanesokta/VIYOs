@@ -43,9 +43,17 @@ else
     echo "[INFO] Menggunakan cache Win11-icon-theme."
 fi
 
-# 2. Install GTK / XFWM4 theme (Fluent Dark) & Win11 Icon theme
-echo "[INFO] Memasang Fluent-gtk-theme (Dark)..."
-mkdir -p "${ROOTFS_DIR}/usr/share/themes" "${ROOTFS_DIR}/usr/share/icons" "${ROOTFS_DIR}/usr/share/backgrounds"
+# 2. Install GTK / XFWM4 theme (Fluent Dark), Win11 Icon theme & VIYOs main OS logo
+echo "[INFO] Memasang Fluent-gtk-theme (Dark) & logo utama VIYOs..."
+mkdir -p "${ROOTFS_DIR}/usr/share/themes" \
+         "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps" \
+         "${ROOTFS_DIR}/usr/share/pixmaps" \
+         "${ROOTFS_DIR}/usr/share/backgrounds"
+
+if [[ -f "${PROJECT_ROOT}/brands/viyos.svg" ]]; then
+    cp -a "${PROJECT_ROOT}/brands/viyos.svg" "${ROOTFS_DIR}/usr/share/icons/hicolor/scalable/apps/viyos-logo.svg"
+    cp -a "${PROJECT_ROOT}/brands/viyos.svg" "${ROOTFS_DIR}/usr/share/pixmaps/viyos.svg"
+fi
 
 # Remove previous Miserable_Xfce theme remnants if present
 rm -rf "${ROOTFS_DIR}/usr/share/themes/Lavanda-Dark-Compact-Tokyonight" \
@@ -276,9 +284,9 @@ EOF
 </channel>
 EOF
 
-    # Whisker Menu config (Win11 Start Menu style)
+    # Whisker Menu config (VIYOs main logo as Start Menu button)
     cat > "${target_home}/.config/xfce4/panel/whiskermenu-2.rc" <<'EOF'
-button-icon=distributor-logo-windows
+button-icon=viyos-logo
 show-button-title=false
 show-button-icon=true
 view-mode=1
@@ -357,6 +365,7 @@ export PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"
 chown -R viyos:viyos /home/viyos
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -f /usr/share/icons/${ICON_THEME} 2>/dev/null || true
+    gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
 fi
 if command -v fc-cache >/dev/null 2>&1; then
     fc-cache -f

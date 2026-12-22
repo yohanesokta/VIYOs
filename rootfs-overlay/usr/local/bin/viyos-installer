@@ -1,0 +1,2 @@
+#!/bin/sh
+exec sudo DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" /usr/bin/calamares "$@"

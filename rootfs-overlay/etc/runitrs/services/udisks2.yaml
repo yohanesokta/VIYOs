@@ -1,0 +1,30 @@
+version: 1
+
+service:
+  name: udisks2
+  startup: true
+  after:
+    - udevd
+    - dbus
+    - elogind
+
+process:
+  command: /bin/sh
+  args:
+    - -c
+    - |
+      if [ -x /usr/libexec/udisks2/udisksd ]; then
+        exec /usr/libexec/udisks2/udisksd
+      elif [ -x /usr/lib/udisks2/udisksd ]; then
+        exec /usr/lib/udisks2/udisksd
+      else
+        echo "udisksd not found" >&2
+        exit 1
+      fi
+  working_directory: /
+  environment: []
+
+restart:
+  policy: always
+  delay: 3s
+  max_retries: 10

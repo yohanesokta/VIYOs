@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Install VIYOs
+Comment=Install VIYOs Linux to Disk
+Exec=/usr/local/bin/viyos-installer
+Icon=viyos-logo
+Terminal=false
+StartupNotify=true
+Categories=System;

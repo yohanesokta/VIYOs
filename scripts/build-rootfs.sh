@@ -81,7 +81,7 @@ fi
 
 # 2. Apply rootfs-overlay (includes /etc/apt/preferences.d/no-systemd & /usr/sbin/init)
 echo "[INFO] Menyalin rootfs-overlay..."
-cp -a "${OVERLAY_DIR}/." "${ROOTFS_DIR}/"
+cp -a --no-preserve=ownership "${OVERLAY_DIR}/." "${ROOTFS_DIR}/"
 chmod 0755 "${ROOTFS_DIR}/usr/sbin/init"
 
 # 3. Install runitrs & runitrsd binaries (Debian usrmerge: /bin -> /usr/bin)
@@ -148,6 +148,7 @@ apt-get install -y --no-install-recommends \
     sudo \
     dbus \
     dbus-x11 \
+    polkitd \
     elogind \
     libpam-elogind \
     xserver-xorg \
@@ -164,6 +165,7 @@ apt-get install -y --no-install-recommends \
     xfce4-docklike-plugin \
     pavucontrol \
     pulseaudio \
+    gnome-disk-utility \
     gtk2-engines-murrine \
     lightdm \
     lightdm-gtk-greeter \
@@ -173,7 +175,16 @@ apt-get install -y --no-install-recommends \
     fonts-roboto \
     librsvg2-common \
     picom \
-    rofi
+    rofi \
+    calamares \
+    grub-pc-bin \
+    grub-efi-amd64-bin \
+    grub2-common \
+    dosfstools \
+    os-prober \
+    squashfs-tools \
+    parted \
+    efibootmgr
 
 # Tambahkan repository resmi Brave Browser dan instal brave-browser
 curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg \
@@ -208,6 +219,22 @@ if ! id -u viyos >/dev/null 2>&1; then
         useradd -m -s /bin/bash -G sudo,runitrs viyos
 fi
 echo "viyos:viyos" | chpasswd
+
+# Pastikan sudoers Calamares berizin 0440 dan shortcut Desktop tersedia
+if [ -d /etc/sudoers.d ]; then
+    chown root:root /etc/sudoers.d
+    chmod 0750 /etc/sudoers.d
+fi
+if [ -f /etc/sudoers.d/viyos-calamares ]; then
+    chown root:root /etc/sudoers.d/viyos-calamares
+    chmod 0440 /etc/sudoers.d/viyos-calamares
+fi
+if [ -f /usr/share/applications/install-viyos.desktop ]; then
+    mkdir -p /home/viyos/Desktop
+    cp /usr/share/applications/install-viyos.desktop /home/viyos/Desktop/install-viyos.desktop
+    chown -R viyos:viyos /home/viyos/Desktop
+    chmod 0755 /home/viyos/Desktop/install-viyos.desktop
+fi
 
 apt-get clean
 rm -rf /var/lib/apt/lists/*

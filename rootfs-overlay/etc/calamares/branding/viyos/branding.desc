@@ -1,0 +1,26 @@
+---
+componentName: viyos
+
+strings:
+  productName: VIYOs
+  shortProductName: VIYOs
+  version: "0.1.0"
+  shortVersion: "0.1.0"
+  versionedName: VIYOs 0.1.0
+  shortVersionedName: VIYOs 0.1.0
+  bootloaderEntryName: VIYOs
+  productUrl: https://github.com/yohanesokta/VIYOs
+
+images:
+  productLogo: "viyos.svg"
+  productIcon: "viyos.svg"
+  productWelcome: "viyos.svg"
+
+slideshow: "show.qml"
+slideshowAPI: 2
+
+style:
+  SidebarBackground: "#1b1e24"
+  SidebarText: "#e6edf3"
+  SidebarTextCurrent: "#ffffff"
+  SidebarBackgroundCurrent: "#0078d4"

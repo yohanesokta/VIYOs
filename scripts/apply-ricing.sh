@@ -303,7 +303,7 @@ EOF
     cat > "${target_home}/.config/xfce4/panel/docklike-3.rc" <<'EOF'
 [user]
 pinned=brave-browser;xfce4-terminal;thunar;
-showPreviews=true
+showPreviews=false
 indicatorStyle=0
 EOF
 
@@ -319,22 +319,17 @@ MiscMenubarDefault=FALSE
 MiscDefaultGeometry=95x26
 EOF
 
-    # Lightweight Picom config (rounded corners + shadow, VM-friendly)
+    # Lightweight Picom config (xrender avoids slow software GLX/llvmpipe in VirtualBox)
     cat > "${target_home}/.config/picom.conf" <<'EOF'
-backend = "glx";
-vsync = true;
+backend = "xrender";
+vsync = false;
 corner-radius = 8;
 rounded-corners-exclude = [
   "window_type = 'dock'",
   "window_type = 'desktop'"
 ];
-shadow = true;
-shadow-radius = 12;
-shadow-opacity = 0.45;
-shadow-offset-x = -8;
-shadow-offset-y = -8;
-fading = true;
-fade-delta = 4;
+shadow = false;
+fading = false;
 EOF
 
     cat > "${target_home}/.config/autostart/picom.desktop" <<'EOF'

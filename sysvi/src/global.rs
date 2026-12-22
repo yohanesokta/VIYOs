@@ -1,0 +1,1 @@
+pub static GLOBAL_DOMAIN_PACKAGES : &str = "octaoss.github.io";

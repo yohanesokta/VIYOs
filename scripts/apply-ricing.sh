@@ -121,7 +121,25 @@ for target_home in "${ROOTFS_DIR}/etc/skel" "${ROOTFS_DIR}/home/viyos"; do
     mkdir -p "${target_home}/.config/xfce4/xfconf/xfce-perchannel-xml" \
              "${target_home}/.config/xfce4/panel" \
              "${target_home}/.config/xfce4/terminal" \
+             "${target_home}/.config/gtk-3.0" \
              "${target_home}/.config/autostart"
+
+    # Remove blue oval pill behind WhiskerMenu Start button
+    cat > "${target_home}/.config/gtk-3.0/gtk.css" <<'EOF'
+#whiskermenu-button {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 6px;
+    padding: 4px 8px;
+    margin: 2px;
+    box-shadow: none;
+}
+#whiskermenu-button:hover,
+#whiskermenu-button:checked {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+EOF
 
     # Appearance (Fluent Dark + Win11-dark icons + Roboto font)
     cat > "${target_home}/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml" <<EOF

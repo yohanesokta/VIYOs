@@ -142,6 +142,8 @@ apt-get install -y --no-install-recommends \
     ca-certificates \
     dhcpcd \
     iputils-ping \
+    network-manager \
+    network-manager-gnome \
     sudo \
     dbus \
     dbus-x11 \
@@ -155,8 +157,12 @@ apt-get install -y --no-install-recommends \
     xfce4 \
     xfce4-goodies \
     xfce4-whiskermenu-plugin \
+    xfce4-clipman \
+    xfce4-clipman-plugin \
     xfce4-panel-profiles \
     xfce4-docklike-plugin \
+    pavucontrol \
+    pulseaudio \
     gtk2-engines-murrine \
     lightdm \
     lightdm-gtk-greeter \

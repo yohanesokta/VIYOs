@@ -1,0 +1,25 @@
+version: 1
+
+service:
+  name: networkmanager
+  startup: true
+  after:
+    - udevd
+    - fstab
+    - dbus
+    - elogind
+
+process:
+  command: /bin/sh
+  args:
+    - -c
+    - |
+      mkdir -p /run/NetworkManager
+      exec /usr/sbin/NetworkManager --no-daemon
+  working_directory: /
+  environment: []
+
+restart:
+  policy: always
+  delay: 3s
+  max_retries: 10

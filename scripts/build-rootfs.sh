@@ -84,10 +84,27 @@ echo "[INFO] Menyalin rootfs-overlay..."
 cp -a --no-preserve=ownership "${OVERLAY_DIR}/." "${ROOTFS_DIR}/"
 chmod 0755 "${ROOTFS_DIR}/usr/sbin/init"
 
-# 3. Install runitrs & runitrsd binaries (Debian usrmerge: /bin -> /usr/bin)
+# 3. Install runitrs, runitrsd, and vi (sysvi) binaries (Debian usrmerge: /bin -> /usr/bin)
 echo "[INFO] Memasang binary runitrs & runitrsd ke /usr/bin/..."
 install -m 0750 "$RUNITRS_CLI" "${ROOTFS_DIR}/usr/bin/runitrs"
 install -m 0750 "$RUNITRS_DAEMON" "${ROOTFS_DIR}/usr/bin/runitrsd"
+
+VI_BIN="${PROJECT_ROOT}/sysvi/target/release/vi"
+if [[ -f "${PROJECT_ROOT}/sysvi/Cargo.toml" ]]; then
+    if [[ -n "${SUDO_USER:-}" ]] && sudo -u "$SUDO_USER" bash -lc 'command -v cargo >/dev/null 2>&1'; then
+        echo "[INFO] Mem-build binary vi (sysvi)..."
+        sudo -u "$SUDO_USER" bash -lc "cargo build --release --manifest-path '${PROJECT_ROOT}/sysvi/Cargo.toml'"
+    elif command -v cargo >/dev/null 2>&1; then
+        echo "[INFO] Mem-build binary vi (sysvi)..."
+        cargo build --release --manifest-path "${PROJECT_ROOT}/sysvi/Cargo.toml"
+    fi
+fi
+if [[ -x "$VI_BIN" ]]; then
+    echo "[INFO] Memasang binary vi ke /usr/bin/vi..."
+    install -m 0755 "$VI_BIN" "${ROOTFS_DIR}/usr/bin/vi"
+else
+    echo "[WARN] Binary vi tidak ditemukan di ${VI_BIN}, dilewati."
+fi
 
 # 4. Configure basic system files
 echo "${HOSTNAME:-viyos}" > "${ROOTFS_DIR}/etc/hostname"
@@ -214,9 +231,12 @@ chmod 0750 /etc/runitrs /etc/runitrs/services /var/log/runitrs
 echo "root:viyos" | chpasswd
 
 # Buat user live default (viyos:viyos) untuk login LightDM / XFCE
+groupadd -f autologin
 if ! id -u viyos >/dev/null 2>&1; then
-    useradd -m -s /bin/bash -G sudo,runitrs,video,audio,plugdev viyos || \
-        useradd -m -s /bin/bash -G sudo,runitrs viyos
+    useradd -m -s /bin/bash -G sudo,runitrs,autologin,video,audio,plugdev viyos || \
+        useradd -m -s /bin/bash -G sudo,runitrs,autologin viyos
+else
+    usermod -aG autologin viyos 2>/dev/null || true
 fi
 echo "viyos:viyos" | chpasswd
 

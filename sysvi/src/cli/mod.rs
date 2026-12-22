@@ -1,7 +1,7 @@
 pub mod commands;
 use clap::Parser;
 pub mod handlers;
-mod parse_packages;
+pub mod parse_packages;
 
 pub use commands::Commands;
 
@@ -10,7 +10,7 @@ pub use commands::Commands;
     name = "vi cli package manager ",
     version = "1.0",
     about = "Helper Pacakge Manager VIYOs (OctaOSS)",
-    author = "Yohanes Oktanio",
+    author = "Yohanes Oktanio"
 )]
 
 pub struct Cli {
@@ -20,6 +20,11 @@ pub struct Cli {
 
 pub fn execute(command: Commands) -> Result<(), Box<dyn std::error::Error>> {
     match command {
-        Commands::Install { units } => handlers::install::install(units),
+        Commands::Install {
+            yes,
+            contrib,
+            units,
+        } => handlers::install::install(units, yes, contrib),
+        Commands::Uninstall { units } => handlers::uninstall::uninstall(units),
     }
 }

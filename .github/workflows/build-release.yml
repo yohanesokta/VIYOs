@@ -1,0 +1,77 @@
+name: Build & Release VIYOs ISO
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-iso:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            debootstrap \
+            squashfs-tools \
+            xorriso \
+            grub-pc-bin \
+            grub-efi-amd64-bin \
+            grub-common \
+            dosfstools \
+            mtools \
+            qemu-system-x86 \
+            curl \
+            tar \
+            git
+
+      - name: Run setup.sh
+        run: |
+          chmod +x setup.sh scripts/*.sh
+          ./setup.sh
+
+      - name: Set DISTRO_VERSION from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          sed -i "s/^DISTRO_VERSION=.*/DISTRO_VERSION=\"${VERSION}\"/" config/distro.conf
+          cat config/distro.conf
+
+      - name: Build Debian rootfs (no systemd, with runitrs & XFCE)
+        run: sudo ./scripts/build-rootfs.sh
+
+      - name: Build bootable Live ISO
+        run: sudo ./scripts/build-iso.sh
+
+      - name: Generate SHA256 checksums
+        run: |
+          sudo chown -R "$USER:$USER" output/
+          cd output
+          sha256sum *.iso > SHA256SUMS.txt
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: viyos-iso
+          path: |
+            output/*.iso
+            output/SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            output/*.iso
+            output/SHA256SUMS.txt
+          generate_release_notes: true

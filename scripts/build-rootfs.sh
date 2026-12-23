@@ -203,6 +203,11 @@ apt-get install -y --no-install-recommends \
     parted \
     efibootmgr
 
+# Instal VirtualBox Guest Additions X11 (aman untuk QEMU/bare-metal: VBoxClient hanya aktif jika /dev/vboxguest ada)
+if apt-cache show virtualbox-guest-x11 >/dev/null 2>&1; then
+    apt-get install -y --no-install-recommends virtualbox-guest-x11 || true
+fi
+
 # Tambahkan repository resmi Brave Browser dan instal brave-browser
 curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg \
     https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg

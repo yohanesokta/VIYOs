@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=VIYOs Greeting
+Comment=Welcome and Quick-Start Guide for VIYOs
+Exec=/usr/bin/viyos-greeting
+Icon=viyos-logo
+Terminal=false
+OnlyShowIn=XFCE;
+X-XFCE-Autostart-Override=true

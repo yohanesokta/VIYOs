@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=VIYOs Greeting
+Comment=Panduan Cepat VIYOs (sudo vi, sudo runitrs, dan Sistem)
+Exec=/usr/bin/viyos-greeting
+Icon=viyos-logo
+Terminal=false
+StartupNotify=true
+Categories=System;Utility;

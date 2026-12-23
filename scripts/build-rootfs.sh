@@ -106,6 +106,40 @@ else
     echo "[WARN] Binary vi tidak ditemukan di ${VI_BIN}, dilewati."
 fi
 
+GREETING_BIN="${PROJECT_ROOT}/greeting/target/release/viyos-greeting"
+if [[ -f "${PROJECT_ROOT}/greeting/Cargo.toml" ]]; then
+    if [[ -n "${SUDO_USER:-}" ]] && sudo -u "$SUDO_USER" bash -lc 'command -v cargo >/dev/null 2>&1'; then
+        echo "[INFO] Mem-build binary viyos-greeting..."
+        sudo -u "$SUDO_USER" bash -lc "cargo build --release --manifest-path '${PROJECT_ROOT}/greeting/Cargo.toml'"
+    elif command -v cargo >/dev/null 2>&1; then
+        echo "[INFO] Mem-build binary viyos-greeting..."
+        cargo build --release --manifest-path "${PROJECT_ROOT}/greeting/Cargo.toml"
+    fi
+fi
+if [[ -x "$GREETING_BIN" ]]; then
+    echo "[INFO] Memasang binary viyos-greeting ke /usr/bin/viyos-greeting..."
+    install -m 0755 "$GREETING_BIN" "${ROOTFS_DIR}/usr/bin/viyos-greeting"
+else
+    echo "[WARN] Binary viyos-greeting tidak ditemukan di ${GREETING_BIN}, dilewati."
+fi
+
+GREETING_BIN="${PROJECT_ROOT}/greeting/target/release/viyos-greeting"
+if [[ -f "${PROJECT_ROOT}/greeting/Cargo.toml" ]]; then
+    if [[ -n "${SUDO_USER:-}" ]] && sudo -u "$SUDO_USER" bash -lc 'command -v cargo >/dev/null 2>&1'; then
+        echo "[INFO] Mem-build binary viyos-greeting..."
+        sudo -u "$SUDO_USER" bash -lc "cargo build --release --manifest-path '${PROJECT_ROOT}/greeting/Cargo.toml'"
+    elif command -v cargo >/dev/null 2>&1; then
+        echo "[INFO] Mem-build binary viyos-greeting..."
+        cargo build --release --manifest-path "${PROJECT_ROOT}/greeting/Cargo.toml"
+    fi
+fi
+if [[ -x "$GREETING_BIN" ]]; then
+    echo "[INFO] Memasang binary viyos-greeting ke /usr/bin/viyos-greeting..."
+    install -m 0755 "$GREETING_BIN" "${ROOTFS_DIR}/usr/bin/viyos-greeting"
+else
+    echo "[WARN] Binary viyos-greeting tidak ditemukan di ${GREETING_BIN}, dilewati."
+fi
+
 # 4. Configure basic system files
 echo "${HOSTNAME:-viyos}" > "${ROOTFS_DIR}/etc/hostname"
 
@@ -183,7 +217,10 @@ apt-get install -y --no-install-recommends \
     pavucontrol \
     pulseaudio \
     gnome-disk-utility \
+    libgtk-4-1 \
     gtk2-engines-murrine \
+    libgtk-4-1 \
+    fastfetch \
     lightdm \
     lightdm-gtk-greeter \
     accountsservice \
@@ -198,6 +235,12 @@ apt-get install -y --no-install-recommends \
     grub-efi-amd64-bin \
     grub2-common \
     dosfstools \
+    e2fsprogs \
+    btrfs-progs \
+    xfsprogs \
+    ntfs-3g \
+    exfatprogs \
+    gdisk \
     os-prober \
     squashfs-tools \
     parted \
@@ -215,6 +258,12 @@ echo "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] http
     > /etc/apt/sources.list.d/brave-browser-release.list
 apt-get update
 apt-get install -y --no-install-recommends brave-browser
+
+# Set Brave Browser sebagai default browser sistem
+if [ -x /usr/bin/brave-browser-stable ]; then
+    update-alternatives --set x-www-browser /usr/bin/brave-browser-stable 2>/dev/null || true
+    update-alternatives --set gnome-www-browser /usr/bin/brave-browser-stable 2>/dev/null || true
+fi
 
 # Pastikan systemd tidak terpasang
 if dpkg -l systemd 2>/dev/null | grep -q "^ii"; then

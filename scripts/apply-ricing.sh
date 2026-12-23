@@ -130,7 +130,24 @@ for target_home in "${ROOTFS_DIR}/etc/skel" "${ROOTFS_DIR}/home/viyos"; do
              "${target_home}/.config/xfce4/panel" \
              "${target_home}/.config/xfce4/terminal" \
              "${target_home}/.config/gtk-3.0" \
+             "${target_home}/.config/fastfetch" \
              "${target_home}/.config/autostart"
+
+    if [[ -f "${ROOTFS_DIR}/etc/fastfetch/config.jsonc" ]]; then
+        cp -a "${ROOTFS_DIR}/etc/fastfetch/config.jsonc" "${target_home}/.config/fastfetch/config.jsonc"
+    fi
+
+    # Set Brave Browser as default browser for XFCE & xdg-open
+    cat > "${target_home}/.config/xfce4/helpers.rc" <<'EOF'
+WebBrowser=brave-browser
+EOF
+    cat > "${target_home}/.config/mimeapps.list" <<'EOF'
+[Default Applications]
+x-scheme-handler/http=brave-browser.desktop
+x-scheme-handler/https=brave-browser.desktop
+text/html=brave-browser.desktop
+application/xhtml+xml=brave-browser.desktop
+EOF
 
     # Remove blue oval pill behind WhiskerMenu Start button
     cat > "${target_home}/.config/gtk-3.0/gtk.css" <<'EOF'
@@ -187,13 +204,48 @@ EOF
 </channel>
 EOF
 
-    # Desktop Wallpaper & clean desktop icons
+    # Desktop Wallpaper & clean desktop icons (cover QEMU, VirtualBox, and bare-metal monitor names)
     cat > "${target_home}/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <channel name="xfce4-desktop" version="1.0">
   <property name="backdrop" type="empty">
     <property name="screen0" type="empty">
       <property name="monitorVirtual-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="${WALLPAPER_PATH}"/>
+        </property>
+      </property>
+      <property name="monitorVirtual1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="${WALLPAPER_PATH}"/>
+        </property>
+      </property>
+      <property name="monitorVGA-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="${WALLPAPER_PATH}"/>
+        </property>
+      </property>
+      <property name="monitorVGA-0" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="${WALLPAPER_PATH}"/>
+        </property>
+      </property>
+      <property name="monitoreDP-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="${WALLPAPER_PATH}"/>
+        </property>
+      </property>
+      <property name="monitorHDMI-1" type="empty">
         <property name="workspace0" type="empty">
           <property name="color-style" type="int" value="0"/>
           <property name="image-style" type="int" value="5"/>
@@ -339,6 +391,27 @@ Name=Picom Compositor
 Exec=sh -c "picom --config $HOME/.config/picom.conf -b || picom --backend xrender --config $HOME/.config/picom.conf -b"
 OnlyShowIn=XFCE;
 X-XFCE-Autostart-Override=true
+EOF
+
+    cat > "${target_home}/.config/autostart/viyos-wallpaper.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=VIYOs Wallpaper
+Exec=sh -c 'for m in \$(xrandr --query | awk "/ connected/{print \\\$1}"); do xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor\${m}/workspace0/last-image" -n -t string -s "${WALLPAPER_PATH}"; xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor\${m}/workspace0/image-style" -n -t int -s 5; done'
+OnlyShowIn=XFCE;
+X-XFCE-Autostart-Override=true
+EOF
+
+    cat > "${target_home}/.config/autostart/viyos-greeting.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=VIYOs Greeting
+Comment=Panduan cepat VIYOs
+Exec=/usr/bin/viyos-greeting
+Icon=viyos-logo
+Terminal=false
+X-GNOME-Autostart-enabled=true
+Hidden=false
 EOF
 done
 

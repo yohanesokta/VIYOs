@@ -1,0 +1,18 @@
+[package]
+name = "viyos-greeting"
+version = "0.1.0"
+edition = "2024"
+description = "Welcome and quick-start guide application for VIYOs"
+
+[[bin]]
+name = "viyos-greeting"
+path = "src/main.rs"
+
+[dependencies]
+gtk4 = { version = "0.9", features = ["v4_12"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

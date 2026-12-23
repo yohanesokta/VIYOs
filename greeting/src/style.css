@@ -1,0 +1,127 @@
+/* Classic Winver / Old Desktop Dialog Theme */
+window.viyos-window {
+    background-color: #d4d0c8;
+    color: #000000;
+}
+
+.banner-header {
+    background-color: #ffffff;
+    border-bottom: 1px solid #808080;
+    padding: 18px 24px;
+}
+
+.banner-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: #111111;
+}
+
+.banner-subtitle {
+    font-size: 12px;
+    color: #444444;
+}
+
+.etched-line {
+    background-color: #ffffff;
+    border-top: 1px solid #808080;
+    min-height: 1px;
+}
+
+.body-area {
+    background-color: #d4d0c8;
+    padding: 16px 24px;
+}
+
+.info-text {
+    font-size: 13px;
+    color: #111111;
+}
+
+label.info-text link,
+label.info-text link:visited,
+link,
+link:visited {
+    color: #551a8b;
+}
+
+label.info-text link:hover,
+link:hover {
+    color: #7b2cbf;
+}
+
+.section-heading {
+    font-size: 13px;
+    font-weight: 700;
+    color: #000000;
+    margin-top: 6px;
+}
+
+.cmd-row {
+    background-color: #ffffff;
+    border-top: 1px solid #808080;
+    border-left: 1px solid #808080;
+    border-right: 1px solid #ffffff;
+    border-bottom: 1px solid #ffffff;
+    padding: 5px 8px;
+}
+
+.cmd-label {
+    font-family: "DejaVu Sans Mono", "Liberation Mono", monospace;
+    font-size: 12px;
+    color: #000000;
+}
+
+.cmd-desc {
+    font-size: 12px;
+    color: #333333;
+}
+
+.classic-button {
+    background-color: #d4d0c8;
+    border-top: 1px solid #ffffff;
+    border-left: 1px solid #ffffff;
+    border-right: 1px solid #404040;
+    border-bottom: 1px solid #404040;
+    border-radius: 0px;
+    padding: 5px 14px;
+    font-size: 12px;
+    font-weight: 400;
+    color: #000000;
+}
+
+.classic-button:hover {
+    background-color: #dcd8d0;
+}
+
+.classic-button:active {
+    border-top: 1px solid #404040;
+    border-left: 1px solid #404040;
+    border-right: 1px solid #ffffff;
+    border-bottom: 1px solid #ffffff;
+}
+
+.copy-button {
+    background-color: #d4d0c8;
+    border-top: 1px solid #ffffff;
+    border-left: 1px solid #ffffff;
+    border-right: 1px solid #404040;
+    border-bottom: 1px solid #404040;
+    border-radius: 0px;
+    padding: 2px 10px;
+    font-size: 11px;
+    color: #000000;
+}
+
+.copy-button:hover {
+    background-color: #dcd8d0;
+}
+
+.footer-bar {
+    background-color: #d4d0c8;
+    padding: 10px 24px 14px 24px;
+}
+
+.autostart-check {
+    font-size: 12px;
+    color: #111111;
+}

@@ -4,10 +4,10 @@ componentName: viyos
 strings:
   productName: VIYOs
   shortProductName: VIYOs
-  version: "0.1.0"
-  shortVersion: "0.1.0"
-  versionedName: VIYOs 0.1.0
-  shortVersionedName: VIYOs 0.1.0
+  version: "0.3.0"
+  shortVersion: "0.3.0"
+  versionedName: VIYOs 0.3.0
+  shortVersionedName: VIYOs 0.3.0
   bootloaderEntryName: VIYOs
   productUrl: https://github.com/yohanesokta/VIYOs
 

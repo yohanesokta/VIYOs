@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=VIYOs PulseAudio Starter
+Exec=sh -c "pulseaudio --check || pulseaudio --start --exit-idle-time=-1"
+OnlyShowIn=XFCE;
+NoDisplay=true
+X-GNOME-Autostart-Phase=Initialization

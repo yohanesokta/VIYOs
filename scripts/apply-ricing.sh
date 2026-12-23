@@ -131,7 +131,14 @@ for target_home in "${ROOTFS_DIR}/etc/skel" "${ROOTFS_DIR}/home/viyos"; do
              "${target_home}/.config/xfce4/terminal" \
              "${target_home}/.config/gtk-3.0" \
              "${target_home}/.config/fastfetch" \
+             "${target_home}/.config/cava" \
              "${target_home}/.config/autostart"
+
+    cat > "${target_home}/.config/cava/config" <<'EOF'
+[input]
+method = pulse
+source = auto
+EOF
 
     if [[ -f "${ROOTFS_DIR}/etc/fastfetch/config.jsonc" ]]; then
         cp -a "${ROOTFS_DIR}/etc/fastfetch/config.jsonc" "${target_home}/.config/fastfetch/config.jsonc"

@@ -6,6 +6,7 @@ service:
   after:
     - udevd
     - fstab
+    - rfkill
     - dbus
     - elogind
 

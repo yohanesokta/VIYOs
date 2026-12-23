@@ -50,8 +50,7 @@ cp "$INITRD"  "${ISO_DIR}/live/initrd.img"
 echo "[INFO] Membuat filesystem.squashfs (butuh beberapa saat)..."
 rm -f "${ISO_DIR}/live/filesystem.squashfs"
 mksquashfs "${ROOTFS_DIR}" "${ISO_DIR}/live/filesystem.squashfs" \
-    -comp zstd \
-    -e boot
+    -comp zstd
 
 # 3. Create GRUB configuration
 echo "[INFO] Membuat konfigurasi GRUB..."

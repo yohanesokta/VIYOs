@@ -196,6 +196,11 @@ apt-get install -y --no-install-recommends \
     iputils-ping \
     network-manager \
     network-manager-gnome \
+    wpasupplicant \
+    iw \
+    rfkill \
+    wireless-regdb \
+    rsync \
     sudo \
     dbus \
     dbus-x11 \
@@ -216,6 +221,12 @@ apt-get install -y --no-install-recommends \
     xfce4-docklike-plugin \
     pavucontrol \
     pulseaudio \
+    pulseaudio-utils \
+    pulseaudio-module-bluetooth \
+    alsa-utils \
+    alsa-ucm-conf \
+    bluez \
+    xfce4-pulseaudio-plugin \
     gnome-disk-utility \
     libgtk-4-1 \
     gtk2-engines-murrine \
@@ -250,6 +261,26 @@ apt-get install -y --no-install-recommends \
 if apt-cache show virtualbox-guest-x11 >/dev/null 2>&1; then
     apt-get install -y --no-install-recommends virtualbox-guest-x11 || true
 fi
+
+# Instal firmware WiFi, audio (SOF/Intel), akselerasi video/GPU, dan perangkat keras umum
+for fw_pkg in \
+    firmware-linux-free \
+    firmware-sof-signed \
+    firmware-intel-sound \
+    alsa-topology-conf \
+    mesa-va-drivers \
+    intel-media-va-driver \
+    mesa-vulkan-drivers \
+    firmware-iwlwifi \
+    firmware-realtek \
+    firmware-atheros \
+    firmware-mediatek \
+    firmware-brcm80211 \
+    firmware-misc-nonfree; do
+    if apt-cache show "$fw_pkg" >/dev/null 2>&1; then
+        apt-get install -y --no-install-recommends "$fw_pkg" || true
+    fi
+done
 
 # Tambahkan repository resmi Brave Browser dan instal brave-browser
 curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg \

@@ -13,6 +13,7 @@ mountpoint -q /dev/pts || mount -t devpts devpts /dev/pts
 mountpoint -q /dev/shm || mount -t tmpfs -o mode=1777 tmpfs /dev/shm
 mountpoint -q /run     || mount -t tmpfs -o mode=0755 tmpfs /run
 mountpoint -q /tmp     || mount -t tmpfs -o mode=1777 tmpfs /tmp
+chmod 1777 /dev/shm /tmp 2>/dev/null || true
 
 # Set hostname if configured
 if [ -f /etc/hostname ]; then

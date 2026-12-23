@@ -1,0 +1,24 @@
+version: 1
+
+service:
+  name: alsa
+  startup: true
+  after:
+    - udevd
+    - fstab
+
+process:
+  command: /bin/sh
+  args:
+    - -c
+    - |
+      if command -v alsactl >/dev/null 2>&1; then
+        alsactl init 2>/dev/null || true
+      fi
+  working_directory: /
+  environment: []
+
+restart:
+  policy: never
+  delay: 1s
+  max_retries: 1

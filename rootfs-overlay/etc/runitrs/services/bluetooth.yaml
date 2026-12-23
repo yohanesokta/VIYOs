@@ -1,0 +1,30 @@
+version: 1
+
+service:
+  name: bluetooth
+  startup: true
+  after:
+    - udevd
+    - dbus
+    - rfkill
+
+process:
+  command: /bin/sh
+  args:
+    - -c
+    - |
+      if [ -x /usr/libexec/bluetooth/bluetoothd ]; then
+        exec /usr/libexec/bluetooth/bluetoothd --nodetach
+      elif [ -x /usr/lib/bluetooth/bluetoothd ]; then
+        exec /usr/lib/bluetooth/bluetoothd --nodetach
+      else
+        echo "bluetoothd not installed" >&2
+        exit 0
+      fi
+  working_directory: /
+  environment: []
+
+restart:
+  policy: on-failure
+  delay: 3s
+  max_retries: 5

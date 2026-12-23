@@ -14,6 +14,10 @@ process:
     - |
       mkdir -p /run/dbus
       rm -f /run/dbus/pid
+      dbus-uuidgen --ensure=/var/lib/dbus/machine-id 2>/dev/null || true
+      if [ ! -s /etc/machine-id ] && [ -s /var/lib/dbus/machine-id ]; then
+        cp /var/lib/dbus/machine-id /etc/machine-id 2>/dev/null || true
+      fi
       exec /usr/bin/dbus-daemon --system --nofork --nopidfile
   working_directory: /
   environment: []

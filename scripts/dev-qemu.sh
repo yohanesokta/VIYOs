@@ -16,7 +16,7 @@ fi
 
 ROOTFS_DIR="${PROJECT_ROOT}/work/rootfs"
 IMG_FILE="${PROJECT_ROOT}/work/dev-rootfs.img"
-IMG_SIZE="${DEV_IMG_SIZE:-4G}"
+IMG_SIZE="${DEV_IMG_SIZE:-10G}"
 
 NO_SYNC=false
 if [[ "${1:-}" == "--no-sync" ]]; then
@@ -62,8 +62,10 @@ else
 fi
 
 DISPLAY_ARGS=(-device virtio-vga-gl -display gtk,gl=on)
+AUDIO_ARGS=(-audiodev "${QEMU_AUDIO:-pa},id=snd0" -device intel-hda -device hda-duplex,audiodev=snd0)
 if [[ "${NOGUI:-0}" == "1" ]]; then
     DISPLAY_ARGS=(-nographic)
+    AUDIO_ARGS=()
 fi
 
 echo "[INFO] Booting langsung dari ${IMG_FILE} (tanpa build ISO)..."
@@ -77,11 +79,21 @@ QEMU_CMD=(
     -drive "file=${IMG_FILE},format=raw,if=virtio,cache=writeback"
     -append "root=/dev/vda rw console=ttyS0,115200 console=tty0"
     "${DISPLAY_ARGS[@]}"
+    "${AUDIO_ARGS[@]}"
 )
 
 if [[ "$(id -u)" -eq 0 && -n "${SUDO_USER:-}" ]]; then
     chown "${SUDO_USER}" "$IMG_FILE"
-    exec sudo -E -u "$SUDO_USER" "${QEMU_CMD[@]}"
+    TARGET_UID="$(id -u "$SUDO_USER")"
+    RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/${TARGET_UID}}"
+    ENV_ARGS=()
+    if [[ -d "$RUNTIME_DIR" ]]; then
+        ENV_ARGS+=("XDG_RUNTIME_DIR=${RUNTIME_DIR}")
+        if [[ -S "${RUNTIME_DIR}/pulse/native" ]]; then
+            ENV_ARGS+=("PULSE_SERVER=unix:${RUNTIME_DIR}/pulse/native")
+        fi
+    fi
+    exec sudo -E -u "$SUDO_USER" env "${ENV_ARGS[@]}" "${QEMU_CMD[@]}"
 else
     exec "${QEMU_CMD[@]}"
 fi

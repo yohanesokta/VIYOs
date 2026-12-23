@@ -45,6 +45,9 @@ jobs:
           sed -i "s/^DISTRO_VERSION=.*/DISTRO_VERSION=\"${VERSION}\"/" config/distro.conf
           cat config/distro.conf
 
+      - name: Build sysvi (vi) binary
+        run: cargo build --release --manifest-path sysvi/Cargo.toml
+
       - name: Build Debian rootfs (no systemd, with runitrs & XFCE)
         run: sudo ./scripts/build-rootfs.sh
 

@@ -1,0 +1,4 @@
+# Exclude Shell, HTML, and CSS from GitHub Linguist language statistics
+*.sh linguist-vendored
+*.html linguist-vendored
+*.css linguist-vendored

@@ -47,10 +47,17 @@ cp "$VMLINUZ" "${ISO_DIR}/live/vmlinuz"
 cp "$INITRD"  "${ISO_DIR}/live/initrd.img"
 
 # 2. Compress rootfs into filesystem.squashfs
-echo "[INFO] Membuat filesystem.squashfs (butuh beberapa saat)..."
+SQUASHFS_COMP="${SQUASHFS_COMP:-zstd}"
+if [[ "$SQUASHFS_COMP" == "xz" ]]; then
+    COMP_ARGS=(-comp xz -Xbcj x86 -b 1M)
+else
+    COMP_ARGS=(-comp zstd -Xcompression-level "${ZSTD_LEVEL:-19}" -b 1M)
+fi
+
+echo "[INFO] Membuat filesystem.squashfs (${SQUASHFS_COMP}, butuh beberapa saat)..."
 rm -f "${ISO_DIR}/live/filesystem.squashfs"
 mksquashfs "${ROOTFS_DIR}" "${ISO_DIR}/live/filesystem.squashfs" \
-    -comp zstd
+    "${COMP_ARGS[@]}"
 
 # 3. Create GRUB configuration
 echo "[INFO] Membuat konfigurasi GRUB..."
@@ -61,6 +68,11 @@ set timeout=3
 
 menuentry "${DISTRO_NAME} ${DISTRO_VERSION} Live (runitrs)" {
     linux /live/vmlinuz boot=live components console=ttyS0,115200 console=tty0
+    initrd /live/initrd.img
+}
+
+menuentry "${DISTRO_NAME} ${DISTRO_VERSION} Live (safe graphics)" {
+    linux /live/vmlinuz boot=live components nomodeset console=ttyS0,115200 console=tty0
     initrd /live/initrd.img
 }
 

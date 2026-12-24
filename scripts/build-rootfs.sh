@@ -271,6 +271,7 @@ for fw_pkg in \
     mesa-va-drivers \
     intel-media-va-driver \
     mesa-vulkan-drivers \
+    firmware-amd-graphics \
     firmware-iwlwifi \
     firmware-realtek \
     firmware-atheros \

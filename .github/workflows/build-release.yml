@@ -56,7 +56,9 @@ jobs:
         run: sudo ./scripts/build-rootfs.sh
 
       - name: Build bootable Live ISO
-        run: sudo ./scripts/build-iso.sh
+        env:
+          SQUASHFS_COMP: xz
+        run: sudo -E ./scripts/build-iso.sh
 
       - name: Generate SHA256 checksums
         run: |

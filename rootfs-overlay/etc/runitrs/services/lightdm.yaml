@@ -15,6 +15,14 @@ process:
     - -c
     - |
       mkdir -p /var/log/lightdm /var/lib/lightdm /run/lightdm
+      i=0
+      while [ $i -lt 20 ]; do
+        if [ -S /run/dbus/system_bus_socket ] && ls /dev/dri/card* >/dev/null 2>&1; then
+          break
+        fi
+        sleep 0.5
+        i=$((i + 1))
+      done
       exec /usr/sbin/lightdm
   working_directory: /
   environment: []

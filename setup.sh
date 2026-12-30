@@ -7,8 +7,8 @@ set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DISTRO_NAME="VIYOs"
-RUNITRS_BIN=https://github.com/yohanesokta/runit-rs/releases/download/v1.0.1/runitrs-v1.0.1-x86_64-unknown-linux-gnu.tar.gz
-RUNITRS_BIN_SHA=sha256:7df1d11680b307493489cef868af89627e23a634e4f0a370278b375dd6d51728
+RUNITRS_BIN=https://github.com/yohanesokta/runit-rs/releases/download/v1.1.0/runitrs-v1.1.0-x86_64-unknown-linux-gnu.tar.gz
+RUNITRS_BIN_SHA=sha256:ffdf25c8de0299747ebbb5282acd9338dc2381ac1179ab109dee5d15b668cb5b
 
 # Colors for output
 RED='\033[0;31m'

@@ -14,7 +14,8 @@ process:
       udevadm trigger --type=subsystems --action=add 2>/dev/null || true
       udevadm trigger --type=devices --action=add 2>/dev/null || true
       udevadm settle --timeout=5 2>/dev/null || true
-      mount -a -O no_netdev
+      mount -a -O no_netdev 2>/dev/null || true
+      swapon -a 2>/dev/null || true
   working_directory: /
   environment: []
 

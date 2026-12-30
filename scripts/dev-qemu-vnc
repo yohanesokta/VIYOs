@@ -1,0 +1,604 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ==============================================================================
+# VIYOs - Headless QEMU Runner with VNC Remote Desktop (macOS-friendly)
+# ==============================================================================
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+CONF_FILE="${PROJECT_ROOT}/config/distro.conf"
+if [[ -f "$CONF_FILE" ]]; then
+    # shellcheck source=/dev/null
+    source "$CONF_FILE"
+fi
+
+# Ensure sbin is in PATH (Debian non-root shells may omit /sbin)
+export PATH="${PATH}:/sbin:/usr/sbin"
+
+ROOTFS_DIR="${PROJECT_ROOT}/work/rootfs"
+IMG_FILE="${PROJECT_ROOT}/work/dev-rootfs.img"
+IMG_SIZE="${DEV_IMG_SIZE:-10G}"
+INSTALL_DISK="${INSTALL_DISK:-${PROJECT_ROOT}/work/install-disk.qcow2}"
+INSTALL_DISK_SIZE="${INSTALL_DISK_SIZE:-20G}"
+OVMF_VARS_FILE="${PROJECT_ROOT}/work/ovmf-vars.fd"
+PID_FILE="${PROJECT_ROOT}/work/dev-qemu-vnc.pid"
+LOG_FILE="${PROJECT_ROOT}/work/dev-qemu-vnc.log"
+SECRET_FILE="${PROJECT_ROOT}/work/.dev-qemu-vnc.secret"
+
+# Defaults (override via env vars or CLI flags)
+NO_SYNC=false
+ISO_MODE=false
+BOOT_DISK_MODE=false
+ISO_FILE=""
+USE_INSTALL_DISK=true
+RESET_DISK=false
+UEFI_MODE=false
+DAEMON_MODE=false
+ACTION="run"
+
+VNC_BIND="${VNC_BIND:-0.0.0.0}"
+VNC_PORT="${VNC_PORT:-5900}"
+VNC_PASSWORD="${VNC_PASSWORD:-}"
+VNC_RES="${VNC_RES:-1280x800}"
+QEMU_RAM="${QEMU_RAM:-2048}"
+QEMU_SMP="${QEMU_SMP:-4}"
+QEMU_VGA="${QEMU_VGA:-virtio}"
+GUEST_SSH_PORT="${GUEST_SSH_PORT:-}"
+SERIAL_STDIO=true
+
+usage() {
+    cat <<'EOF'
+Penggunaan:
+  sudo ./scripts/dev-qemu-vnc [opsi]      # Sync work/rootfs -> image lalu boot via VNC (+ disk test otomatis)
+  ./scripts/dev-qemu-vnc --no-sync [opsi] # Boot image yang sudah ada (tanpa sudo)
+  ./scripts/dev-qemu-vnc --iso [file.iso] # Boot dari ISO via VNC (+ disk test otomatis untuk install Calamares)
+  ./scripts/dev-qemu-vnc --boot-disk      # Boot langsung dari disk hasil install (work/install-disk.qcow2)
+  ./scripts/dev-qemu-vnc --status         # Cek status VM background (--daemon)
+  ./scripts/dev-qemu-vnc --stop           # Hentikan VM background (--daemon)
+
+Opsi:
+  --no-sync             Jangan rebuild work/dev-rootfs.img dari work/rootfs
+  --iso [PATH]          Boot dari file ISO (default: output/<distro>-<ver>-<arch>.iso)
+  --boot-disk           Boot langsung dari disk hasil install (tanpa ISO/dev-rootfs)
+  --disk PATH           Path virtual disk untuk test install (default: work/install-disk.qcow2)
+  --disk-size SIZE      Ukuran virtual disk saat dibuat (default: 20G, format qcow2 sparse)
+  --reset-disk          Hapus & buat ulang disk test install yang kosong/bersih
+  --no-disk             Jangan pasang disk test install tambahan
+  --uefi                Boot menggunakan firmware UEFI (OVMF) untuk test install UEFI
+  --bind ADDR           Alamat bind VNC (default: 0.0.0.0; pakai 127.0.0.1 untuk SSH tunnel saja)
+  --port PORT           Port TCP VNC, >= 5900 (default: 5900 -> display :0)
+  --password PASS       Set password VNC (opsional, maksimal 8 karakter untuk VNC auth standar)
+  --res WxH             Resolusi layar awal untuk virtio-vga (default: 1280x800)
+  --vga TYPE            Driver VGA: virtio | std | qxl (default: virtio)
+  --ram MB              RAM VM dalam MB (default: 2048)
+  --smp N               Jumlah vCPU (default: 4)
+  --ssh-port PORT       Forward host PORT -> guest TCP port 22 (opsional)
+  --no-serial           Matikan output serial console di terminal
+  -d, --daemon          Jalankan QEMU di background (log di work/dev-qemu-vnc.log)
+  --status              Tampilkan status instance daemon
+  --stop                Hentikan instance daemon
+  -h, --help            Tampilkan bantuan ini
+
+Variabel environment yang didukung:
+  VNC_BIND, VNC_PORT, VNC_PASSWORD, VNC_RES, QEMU_RAM, QEMU_SMP, QEMU_VGA,
+  DEV_IMG_SIZE, INSTALL_DISK, INSTALL_DISK_SIZE, GUEST_SSH_PORT
+
+Contoh (remote dari Mac):
+  # 1. Test install dari ISO (otomatis membuat work/install-disk.qcow2 20G sebagai /dev/vda):
+  ./scripts/dev-qemu-vnc --iso --password viyos
+  # (Tambahkan --uefi untuk test install mode UEFI)
+
+  # 2. Setelah selesai install, boot langsung dari disk hasil install:
+  ./scripts/dev-qemu-vnc --boot-disk --password viyos
+
+  # 3. Reset disk untuk ulang test install bersih:
+  ./scripts/dev-qemu-vnc --iso --reset-disk --password viyos
+
+  # 4. Koneksi dari Mac (via Tailscale langsung):
+  open vnc://<tailscale-ip>:5900
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --no-sync)
+            NO_SYNC=true
+            shift
+            ;;
+        --iso)
+            ISO_MODE=true
+            if [[ $# -gt 1 && "${2}" != -* ]]; then
+                ISO_FILE="$2"
+                shift 2
+            else
+                shift
+            fi
+            ;;
+        --boot-disk)
+            BOOT_DISK_MODE=true
+            shift
+            ;;
+        --disk)
+            INSTALL_DISK="${2:?--disk membutuhkan path file}"
+            shift 2
+            ;;
+        --disk-size)
+            INSTALL_DISK_SIZE="${2:?--disk-size membutuhkan ukuran, contoh 20G}"
+            shift 2
+            ;;
+        --reset-disk)
+            RESET_DISK=true
+            shift
+            ;;
+        --no-disk)
+            USE_INSTALL_DISK=false
+            shift
+            ;;
+        --uefi)
+            UEFI_MODE=true
+            shift
+            ;;
+        --bind)
+            VNC_BIND="${2:?--bind membutuhkan alamat IP}"
+            shift 2
+            ;;
+        --port)
+            VNC_PORT="${2:?--port membutuhkan nomor port}"
+            shift 2
+            ;;
+        --password)
+            VNC_PASSWORD="${2:?--password membutuhkan nilai}"
+            shift 2
+            ;;
+        --res)
+            VNC_RES="${2:?--res membutuhkan format WxH, contoh 1280x800}"
+            shift 2
+            ;;
+        --vga)
+            QEMU_VGA="${2:?--vga membutuhkan virtio|std|qxl}"
+            shift 2
+            ;;
+        --ram)
+            QEMU_RAM="${2:?--ram membutuhkan ukuran MB}"
+            shift 2
+            ;;
+        --smp)
+            QEMU_SMP="${2:?--smp membutuhkan jumlah CPU}"
+            shift 2
+            ;;
+        --ssh-port)
+            GUEST_SSH_PORT="${2:?--ssh-port membutuhkan nomor port}"
+            shift 2
+            ;;
+        --no-serial)
+            SERIAL_STDIO=false
+            shift
+            ;;
+        -d|--daemon)
+            DAEMON_MODE=true
+            shift
+            ;;
+        --status)
+            ACTION="status"
+            shift
+            ;;
+        --stop)
+            ACTION="stop"
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "Error: Opsi tidak dikenal: $1" >&2
+            echo "Jalankan $0 --help untuk melihat daftar opsi." >&2
+            exit 1
+            ;;
+    esac
+done
+
+check_daemon_status() {
+    if [[ -f "$PID_FILE" ]]; then
+        local pid
+        pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+        if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+            echo "[INFO] QEMU VNC berjalan (PID: ${pid})"
+            if command -v ss >/dev/null 2>&1; then
+                ss -tlnp 2>/dev/null | grep "pid=${pid}," || true
+            fi
+            echo "[INFO] Log serial: ${LOG_FILE}"
+            return 0
+        else
+            echo "[INFO] PID file ada (${PID_FILE}) tetapi proses sudah berhenti."
+            rm -f "$PID_FILE" "$SECRET_FILE"
+            return 1
+        fi
+    else
+        echo "[INFO] Tidak ada QEMU VNC daemon yang berjalan."
+        return 1
+    fi
+}
+
+stop_daemon() {
+    if [[ ! -f "$PID_FILE" ]]; then
+        echo "[INFO] Tidak ada PID file (${PID_FILE}). Tidak ada daemon yang dihentikan."
+        rm -f "$SECRET_FILE"
+        return 0
+    fi
+
+    local pid
+    pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+        echo "[INFO] Menghentikan QEMU VNC (PID: ${pid})..."
+        kill "$pid" 2>/dev/null || true
+        for _ in $(seq 1 20); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+                break
+            fi
+            sleep 0.25
+        done
+        if kill -0 "$pid" 2>/dev/null; then
+            echo "[WARN] Proses belum berhenti, mengirim SIGKILL..."
+            kill -9 "$pid" 2>/dev/null || true
+        fi
+        echo "[OK] QEMU VNC berhasil dihentikan."
+    else
+        echo "[INFO] Proses PID ${pid:-unknown} sudah tidak berjalan."
+    fi
+    rm -f "$PID_FILE" "$SECRET_FILE"
+}
+
+if [[ "$ACTION" == "status" ]]; then
+    check_daemon_status
+    exit $?
+elif [[ "$ACTION" == "stop" ]]; then
+    stop_daemon
+    exit 0
+fi
+
+# Validate prerequisites
+if ! command -v qemu-system-x86_64 >/dev/null 2>&1; then
+    echo "Error: qemu-system-x86_64 tidak ditemukan. Jalankan ./setup.sh terlebih dahulu." >&2
+    exit 1
+fi
+
+if ! [[ "$VNC_PORT" =~ ^[0-9]+$ ]] || (( VNC_PORT < 5900 || VNC_PORT > 65535 )); then
+    echo "Error: VNC_PORT harus berupa angka antara 5900 dan 65535 (diterima: ${VNC_PORT})." >&2
+    exit 1
+fi
+VNC_DISPLAY_NUM=$((VNC_PORT - 5900))
+
+if ! [[ "$VNC_RES" =~ ^([0-9]+)x([0-9]+)$ ]]; then
+    echo "Error: Format resolusi tidak valid (${VNC_RES}). Gunakan format WxH, contoh: 1280x800" >&2
+    exit 1
+fi
+VNC_XRES="${BASH_REMATCH[1]}"
+VNC_YRES="${BASH_REMATCH[2]}"
+
+# Check if VNC port is already in use
+if command -v ss >/dev/null 2>&1; then
+    if ss -tln | awk '{print $4}' | grep -qE "(^|:)${VNC_PORT}$"; then
+        echo "Error: Port TCP ${VNC_PORT} sudah dipakai proses lain." >&2
+        echo "       Gunakan --port 5901 atau hentikan instance lama dengan: $0 --stop" >&2
+        exit 1
+    fi
+fi
+
+# Validate mode combinations
+if [[ "$ISO_MODE" == true && "$BOOT_DISK_MODE" == true ]]; then
+    echo "Error: --iso dan --boot-disk tidak bisa digabungkan." >&2
+    exit 1
+fi
+if [[ "$BOOT_DISK_MODE" == true && "$USE_INSTALL_DISK" == false ]]; then
+    echo "Error: --boot-disk tidak bisa digabungkan dengan --no-disk." >&2
+    exit 1
+fi
+
+# Validate boot source before creating/resetting virtual disks
+if [[ "$ISO_MODE" == true ]]; then
+    if [[ -z "$ISO_FILE" ]]; then
+        ISO_FILE="${PROJECT_ROOT}/output/${DISTRO_ID:-viyos}-${DISTRO_VERSION:-0.1.0}-${DEBIAN_ARCH:-amd64}.iso"
+    fi
+    if [[ ! -f "$ISO_FILE" ]]; then
+        echo "Error: ISO tidak ditemukan di ${ISO_FILE}. Jalankan sudo ./scripts/build-iso.sh terlebih dahulu." >&2
+        exit 1
+    fi
+elif [[ "$BOOT_DISK_MODE" == true ]]; then
+    if [[ "$RESET_DISK" == true ]]; then
+        echo "Error: --boot-disk tidak bisa digabungkan dengan --reset-disk (disk kosong tidak bisa di-boot)." >&2
+        exit 1
+    fi
+    if [[ ! -f "$INSTALL_DISK" ]]; then
+        echo "Error: Disk ${INSTALL_DISK} belum ada. Install dulu menggunakan --iso sebelum --boot-disk." >&2
+        exit 1
+    fi
+else
+    if [[ ! -d "${ROOTFS_DIR}/bin" ]]; then
+        echo "Error: RootFS belum dibangun. Jalankan sudo ./scripts/build-rootfs.sh terlebih dahulu." >&2
+        exit 1
+    fi
+
+    VMLINUZ="$(ls -1 "${ROOTFS_DIR}"/boot/vmlinuz-* 2>/dev/null | sort -V | tail -n1 || true)"
+    INITRD="$(ls -1 "${ROOTFS_DIR}"/boot/initrd.img-* 2>/dev/null | sort -V | tail -n1 || true)"
+
+    if [[ -z "$VMLINUZ" || -z "$INITRD" ]]; then
+        echo "Error: Kernel atau initrd tidak ditemukan di ${ROOTFS_DIR}/boot/." >&2
+        exit 1
+    fi
+
+    if [[ "$NO_SYNC" == false ]]; then
+        if [[ "$(id -u)" -ne 0 ]]; then
+            echo "Error: jalankan sebagai root untuk sync work/rootfs ke image (contoh: sudo $0)" >&2
+            echo "       Atau pakai --no-sync jika ${IMG_FILE} sudah ada dan tidak ada perubahan rootfs." >&2
+            exit 1
+        fi
+        if ! command -v mkfs.ext4 >/dev/null 2>&1; then
+            echo "Error: mkfs.ext4 (paket e2fsprogs) tidak ditemukan." >&2
+            exit 1
+        fi
+    elif [[ ! -f "$IMG_FILE" ]]; then
+        echo "Error: ${IMG_FILE} tidak ditemukan. Jalankan tanpa --no-sync terlebih dahulu (dengan sudo)." >&2
+        exit 1
+    fi
+fi
+
+# Prepare automatic virtual disk for install testing (qcow2 thin-provisioned)
+INSTALL_DISK_ARGS=()
+INSTALL_DISK_LABEL="Tidak dipasang (--no-disk)"
+if [[ "$USE_INSTALL_DISK" == true ]]; then
+    mkdir -p "$(dirname "$INSTALL_DISK")"
+    if [[ "$RESET_DISK" == true ]]; then
+        echo "[INFO] Mereset virtual disk test install: ${INSTALL_DISK}..."
+        rm -f "$INSTALL_DISK"
+        if [[ "$UEFI_MODE" == true ]]; then
+            rm -f "$OVMF_VARS_FILE"
+        fi
+    fi
+
+    if [[ ! -f "$INSTALL_DISK" ]]; then
+        if ! command -v qemu-img >/dev/null 2>&1; then
+            echo "Error: qemu-img tidak ditemukan. Install paket qemu-utils terlebih dahulu." >&2
+            exit 1
+        fi
+        echo "[INFO] Membuat virtual disk test install otomatis (${INSTALL_DISK_SIZE} qcow2): ${INSTALL_DISK}"
+        qemu-img create -q -f qcow2 "$INSTALL_DISK" "$INSTALL_DISK_SIZE"
+    fi
+
+    INSTALL_DISK_ARGS=(-drive "file=${INSTALL_DISK},format=qcow2,if=virtio,cache=writeback")
+    if [[ "$ISO_MODE" == true || "$BOOT_DISK_MODE" == true ]]; then
+        INSTALL_DISK_LABEL="${INSTALL_DISK} (${INSTALL_DISK_SIZE} qcow2 -> /dev/vda)"
+    else
+        INSTALL_DISK_LABEL="${INSTALL_DISK} (${INSTALL_DISK_SIZE} qcow2 -> /dev/vdb)"
+    fi
+fi
+
+# Optional UEFI firmware (OVMF)
+FIRMWARE_ARGS=()
+FIRMWARE_LABEL="Legacy BIOS"
+if [[ "$UEFI_MODE" == true ]]; then
+    OVMF_CODE=""
+    OVMF_VARS_SRC=""
+    if [[ -f /usr/share/OVMF/OVMF_CODE_4M.fd && -f /usr/share/OVMF/OVMF_VARS_4M.fd ]]; then
+        OVMF_CODE="/usr/share/OVMF/OVMF_CODE_4M.fd"
+        OVMF_VARS_SRC="/usr/share/OVMF/OVMF_VARS_4M.fd"
+    elif [[ -f /usr/share/OVMF/OVMF_CODE.fd && -f /usr/share/OVMF/OVMF_VARS.fd ]]; then
+        OVMF_CODE="/usr/share/OVMF/OVMF_CODE.fd"
+        OVMF_VARS_SRC="/usr/share/OVMF/OVMF_VARS.fd"
+    elif [[ -f /usr/share/edk2/x64/OVMF_CODE.4m.fd && -f /usr/share/edk2/x64/OVMF_VARS.4m.fd ]]; then
+        OVMF_CODE="/usr/share/edk2/x64/OVMF_CODE.4m.fd"
+        OVMF_VARS_SRC="/usr/share/edk2/x64/OVMF_VARS.4m.fd"
+    else
+        echo "Error: Firmware OVMF tidak ditemukan. Install paket ovmf (Debian) atau edk2-ovmf (Arch)." >&2
+        exit 1
+    fi
+
+    mkdir -p "${PROJECT_ROOT}/work"
+    if [[ ! -f "$OVMF_VARS_FILE" ]]; then
+        cp "$OVMF_VARS_SRC" "$OVMF_VARS_FILE"
+    fi
+    FIRMWARE_ARGS=(
+        -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}"
+        -drive "if=pflash,format=raw,file=${OVMF_VARS_FILE}"
+    )
+    FIRMWARE_LABEL="UEFI (OVMF)"
+fi
+
+# Build boot args (ISO vs installed disk vs direct dev rootfs image)
+BOOT_ARGS=()
+if [[ "$ISO_MODE" == true ]]; then
+    BOOT_ARGS=(
+        -cdrom "$ISO_FILE"
+        -boot order=dc
+        "${INSTALL_DISK_ARGS[@]}"
+    )
+    BOOT_LABEL="ISO (${ISO_FILE})"
+elif [[ "$BOOT_DISK_MODE" == true ]]; then
+    BOOT_ARGS=(
+        "${INSTALL_DISK_ARGS[@]}"
+        -boot order=c
+    )
+    BOOT_LABEL="Installed Disk (${INSTALL_DISK})"
+else
+    if [[ "$NO_SYNC" == false ]]; then
+        echo "[INFO] Membuat ext4 dev image (${IMG_SIZE} sparse) dari ${ROOTFS_DIR}..."
+        rm -f "$IMG_FILE"
+        truncate -s "$IMG_SIZE" "$IMG_FILE"
+        mkfs.ext4 -q -F -d "$ROOTFS_DIR" "$IMG_FILE"
+    fi
+
+    BOOT_ARGS=(
+        -kernel "$VMLINUZ"
+        -initrd "$INITRD"
+        -drive "file=${IMG_FILE},format=raw,if=virtio,cache=writeback"
+        "${INSTALL_DISK_ARGS[@]}"
+        -append "root=/dev/vda rw console=ttyS0,115200 console=tty0"
+    )
+    BOOT_LABEL="Dev image (${IMG_FILE})"
+fi
+
+# Accelerator: KVM if available, otherwise multi-threaded TCG
+ACCEL_ARGS=()
+if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+    ACCEL_ARGS=(-enable-kvm -cpu host)
+    ACCEL_LABEL="KVM (hardware virtualization)"
+else
+    ACCEL_ARGS=(-accel tcg,thread=multi)
+    ACCEL_LABEL="TCG multi-thread (tanpa /dev/kvm)"
+    echo "[WARN] /dev/kvm tidak tersedia; menjalankan QEMU dengan TCG multi-thread (boot GUI akan lebih lambat)."
+fi
+
+# Graphics device compatible with headless VNC (no GTK / host OpenGL required)
+VGA_ARGS=()
+case "$QEMU_VGA" in
+    virtio)
+        VGA_ARGS=(-device "virtio-vga,xres=${VNC_XRES},yres=${VNC_YRES}")
+        ;;
+    std)
+        VGA_ARGS=(-device VGA,vgamem_mb=64)
+        ;;
+    qxl)
+        VGA_ARGS=(-device qxl-vga)
+        ;;
+    *)
+        echo "Error: Nilai --vga tidak valid: ${QEMU_VGA} (pilih: virtio, std, qxl)" >&2
+        exit 1
+        ;;
+esac
+
+# VNC configuration (optional password stored in 0600 secret file, not in process cmdline)
+VNC_OBJECT_ARGS=()
+VNC_OPTS=",share=allow-exclusive"
+if [[ -n "$VNC_PASSWORD" ]]; then
+    if (( ${#VNC_PASSWORD} > 8 )); then
+        echo "[WARN] Auth VNC standar hanya memakai 8 karakter pertama dari password."
+    fi
+    mkdir -p "${PROJECT_ROOT}/work"
+    umask 077
+    printf '%s' "$VNC_PASSWORD" > "$SECRET_FILE"
+    chmod 600 "$SECRET_FILE"
+    VNC_OBJECT_ARGS=(-object "secret,id=vncsec,file=${SECRET_FILE},format=raw")
+    VNC_OPTS="${VNC_OPTS},password-secret=vncsec"
+fi
+
+# Networking (virtio-net + optional SSH forward)
+NIC_OPT="user,model=virtio-net-pci"
+if [[ -n "$GUEST_SSH_PORT" ]]; then
+    NIC_OPT="${NIC_OPT},hostfwd=tcp::${GUEST_SSH_PORT}-:22"
+fi
+
+# Serial & daemon flags
+IO_ARGS=()
+if [[ "$DAEMON_MODE" == true ]]; then
+    mkdir -p "${PROJECT_ROOT}/work"
+    : > "$LOG_FILE"
+    IO_ARGS=(
+        -serial "file:${LOG_FILE}"
+        -pidfile "$PID_FILE"
+        -daemonize
+    )
+elif [[ "$SERIAL_STDIO" == true ]]; then
+    IO_ARGS=(-serial stdio)
+else
+    IO_ARGS=(-serial none)
+fi
+
+QEMU_CMD=(
+    qemu-system-x86_64
+    "${ACCEL_ARGS[@]}"
+    -m "$QEMU_RAM"
+    -smp "$QEMU_SMP"
+    "${FIRMWARE_ARGS[@]}"
+    "${BOOT_ARGS[@]}"
+    "${VGA_ARGS[@]}"
+    -usb
+    -device usb-tablet
+    "${VNC_OBJECT_ARGS[@]}"
+    -display "vnc=${VNC_BIND}:${VNC_DISPLAY_NUM}${VNC_OPTS}"
+    -audiodev none,id=snd0
+    -device intel-hda
+    -device hda-duplex,audiodev=snd0
+    -nic "$NIC_OPT"
+    "${IO_ARGS[@]}"
+)
+
+# Gather host IPs for connection instructions
+TAILSCALE_IP=""
+if command -v tailscale >/dev/null 2>&1; then
+    TAILSCALE_IP="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
+fi
+LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+LOGIN_USER="${SUDO_USER:-$(whoami)}"
+
+print_banner() {
+    echo "========================================================================"
+    echo "  VIYOs QEMU VNC Remote Desktop"
+    echo "========================================================================"
+    echo "  Boot Source : ${BOOT_LABEL}"
+    echo "  Firmware    : ${FIRMWARE_LABEL}"
+    echo "  Install Disk: ${INSTALL_DISK_LABEL}"
+    echo "  Accel       : ${ACCEL_LABEL}"
+    echo "  Resources   : RAM=${QEMU_RAM}MB, vCPU=${QEMU_SMP}, VGA=${QEMU_VGA} (${VNC_RES})"
+    echo "  VNC Listen  : ${VNC_BIND}:${VNC_PORT} (display :${VNC_DISPLAY_NUM})"
+    if [[ -n "$VNC_PASSWORD" ]]; then
+        echo "  VNC Auth    : Password enabled"
+    else
+        echo "  VNC Auth    : None (tambahkan --password <pass> jika perlu autentikasi)"
+    fi
+    if [[ -n "$GUEST_SSH_PORT" ]]; then
+        echo "  Guest SSH   : tcp/${GUEST_SSH_PORT} -> guest:22"
+    fi
+    echo "------------------------------------------------------------------------"
+    echo "  Cara connect dari Mac:"
+    if [[ "$VNC_BIND" != "127.0.0.1" && -n "$TAILSCALE_IP" ]]; then
+        echo "  1) Langsung via Tailscale (Terminal Mac / Finder Cmd+K):"
+        echo "     open vnc://${TAILSCALE_IP}:${VNC_PORT}"
+    fi
+    if [[ "$VNC_BIND" != "127.0.0.1" && -n "$LAN_IP" && "$LAN_IP" != "$TAILSCALE_IP" ]]; then
+        echo "  2) Via LAN:"
+        echo "     open vnc://${LAN_IP}:${VNC_PORT}"
+    fi
+    local ssh_host="${TAILSCALE_IP:-${LAN_IP:-<host-ip>}}"
+    echo "  *) Via SSH Tunnel (aman & selalu bisa lewat SSH):"
+    echo "     ssh -N -L ${VNC_PORT}:127.0.0.1:${VNC_PORT} ${LOGIN_USER}@${ssh_host}"
+    echo "     open vnc://127.0.0.1:${VNC_PORT}"
+    echo "  Tip Mac: Bisa pakai Screen Sharing bawaan macOS, TigerVNC Viewer,"
+    echo "           atau RealVNC Viewer."
+    echo "========================================================================"
+}
+
+cleanup() {
+    if [[ "$DAEMON_MODE" == false ]]; then
+        rm -f "$SECRET_FILE"
+    fi
+}
+trap cleanup EXIT
+
+print_banner
+
+# Drop root privileges back to SUDO_USER before launching QEMU
+if [[ "$(id -u)" -eq 0 && -n "${SUDO_USER:-}" ]]; then
+    [[ -f "$IMG_FILE" ]] && chown "${SUDO_USER}" "$IMG_FILE"
+    [[ -f "$INSTALL_DISK" ]] && chown "${SUDO_USER}" "$INSTALL_DISK"
+    [[ -f "$OVMF_VARS_FILE" ]] && chown "${SUDO_USER}" "$OVMF_VARS_FILE"
+    [[ -f "$SECRET_FILE" ]] && chown "${SUDO_USER}" "$SECRET_FILE"
+    [[ -f "$LOG_FILE" ]] && chown "${SUDO_USER}" "$LOG_FILE"
+    RUN_CMD=(sudo -u "$SUDO_USER" "${QEMU_CMD[@]}")
+else
+    RUN_CMD=("${QEMU_CMD[@]}")
+fi
+
+if [[ "$DAEMON_MODE" == true ]]; then
+    "${RUN_CMD[@]}"
+    # QEMU has already loaded the secret into memory before daemonizing
+    rm -f "$SECRET_FILE"
+    echo "[OK] QEMU VNC berjalan di background (PID: $(cat "$PID_FILE" 2>/dev/null || echo '?'))."
+    echo "[INFO] Serial log : tail -f ${LOG_FILE}"
+    echo "[INFO] Cek status : ./scripts/dev-qemu-vnc --status"
+    echo "[INFO] Hentikan   : ./scripts/dev-qemu-vnc --stop"
+else
+    echo "[INFO] Menjalankan QEMU (tekan Ctrl+C untuk berhenti)..."
+    "${RUN_CMD[@]}"
+fi

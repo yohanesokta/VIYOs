@@ -24,8 +24,30 @@ source "$CONF_FILE"
 
 ROOTFS_DIR="${PROJECT_ROOT}/work/rootfs"
 OVERLAY_DIR="${PROJECT_ROOT}/rootfs-overlay"
+RUNITRS_SRC_MANIFEST="${PROJECT_ROOT}/runit-rs/Cargo.toml"
+RUNITRS_BUILD_CLI="${PROJECT_ROOT}/runit-rs/target/release/runitrs"
+RUNITRS_BUILD_DAEMON="${PROJECT_ROOT}/runit-rs/target/release/runitrsd"
 RUNITRS_CLI="${PROJECT_ROOT}/init/runitrs"
 RUNITRS_DAEMON="${PROJECT_ROOT}/init/runitrsd"
+
+# Build runitrs & runitrsd from local runit-rs submodule when available
+if [[ -f "$RUNITRS_SRC_MANIFEST" ]]; then
+    if [[ -n "${SUDO_USER:-}" ]] && sudo -u "$SUDO_USER" bash -lc 'export PATH="$HOME/.cargo/bin:$PATH"; command -v cargo >/dev/null 2>&1'; then
+        echo "[INFO] Mem-build binary runitrs & runitrsd dari runit-rs..."
+        sudo -u "$SUDO_USER" bash -lc "export PATH=\"\$HOME/.cargo/bin:\$PATH\"; cargo build --release --manifest-path '${RUNITRS_SRC_MANIFEST}'"
+    elif PATH="${HOME}/.cargo/bin:${PATH}" command -v cargo >/dev/null 2>&1; then
+        echo "[INFO] Mem-build binary runitrs & runitrsd dari runit-rs..."
+        PATH="${HOME}/.cargo/bin:${PATH}" cargo build --release --manifest-path "$RUNITRS_SRC_MANIFEST"
+    fi
+    if [[ -x "$RUNITRS_BUILD_CLI" && -x "$RUNITRS_BUILD_DAEMON" ]]; then
+        mkdir -p "${PROJECT_ROOT}/init"
+        cp "$RUNITRS_BUILD_CLI" "$RUNITRS_CLI"
+        cp "$RUNITRS_BUILD_DAEMON" "$RUNITRS_DAEMON"
+        if [[ -n "${SUDO_USER:-}" ]]; then
+            chown "${SUDO_USER}" "$RUNITRS_CLI" "$RUNITRS_DAEMON"
+        fi
+    fi
+fi
 
 if [[ ! -x "$RUNITRS_CLI" || ! -x "$RUNITRS_DAEMON" ]]; then
     echo "Error: init/runitrs atau init/runitrsd tidak ditemukan. Jalankan ./setup.sh terlebih dahulu." >&2
@@ -91,12 +113,12 @@ install -m 0750 "$RUNITRS_DAEMON" "${ROOTFS_DIR}/usr/bin/runitrsd"
 
 VI_BIN="${PROJECT_ROOT}/sysvi/target/release/vi"
 if [[ -f "${PROJECT_ROOT}/sysvi/Cargo.toml" ]]; then
-    if [[ -n "${SUDO_USER:-}" ]] && sudo -u "$SUDO_USER" bash -lc 'command -v cargo >/dev/null 2>&1'; then
+    if [[ -n "${SUDO_USER:-}" ]] && sudo -u "$SUDO_USER" bash -lc 'export PATH="$HOME/.cargo/bin:$PATH"; command -v cargo >/dev/null 2>&1'; then
         echo "[INFO] Mem-build binary vi (sysvi)..."
-        sudo -u "$SUDO_USER" bash -lc "cargo build --release --manifest-path '${PROJECT_ROOT}/sysvi/Cargo.toml'"
-    elif command -v cargo >/dev/null 2>&1; then
+        sudo -u "$SUDO_USER" bash -lc "export PATH=\"\$HOME/.cargo/bin:\$PATH\"; cargo build --release --manifest-path '${PROJECT_ROOT}/sysvi/Cargo.toml'"
+    elif PATH="${HOME}/.cargo/bin:${PATH}" command -v cargo >/dev/null 2>&1; then
         echo "[INFO] Mem-build binary vi (sysvi)..."
-        cargo build --release --manifest-path "${PROJECT_ROOT}/sysvi/Cargo.toml"
+        PATH="${HOME}/.cargo/bin:${PATH}" cargo build --release --manifest-path "${PROJECT_ROOT}/sysvi/Cargo.toml"
     fi
 fi
 if [[ -x "$VI_BIN" ]]; then
@@ -108,29 +130,17 @@ fi
 
 GREETING_BIN="${PROJECT_ROOT}/greeting/target/release/viyos-greeting"
 if [[ -f "${PROJECT_ROOT}/greeting/Cargo.toml" ]]; then
-    if [[ -n "${SUDO_USER:-}" ]] && sudo -u "$SUDO_USER" bash -lc 'command -v cargo >/dev/null 2>&1'; then
-        echo "[INFO] Mem-build binary viyos-greeting..."
-        sudo -u "$SUDO_USER" bash -lc "cargo build --release --manifest-path '${PROJECT_ROOT}/greeting/Cargo.toml'"
-    elif command -v cargo >/dev/null 2>&1; then
-        echo "[INFO] Mem-build binary viyos-greeting..."
-        cargo build --release --manifest-path "${PROJECT_ROOT}/greeting/Cargo.toml"
-    fi
-fi
-if [[ -x "$GREETING_BIN" ]]; then
-    echo "[INFO] Memasang binary viyos-greeting ke /usr/bin/viyos-greeting..."
-    install -m 0755 "$GREETING_BIN" "${ROOTFS_DIR}/usr/bin/viyos-greeting"
-else
-    echo "[WARN] Binary viyos-greeting tidak ditemukan di ${GREETING_BIN}, dilewati."
-fi
-
-GREETING_BIN="${PROJECT_ROOT}/greeting/target/release/viyos-greeting"
-if [[ -f "${PROJECT_ROOT}/greeting/Cargo.toml" ]]; then
-    if [[ -n "${SUDO_USER:-}" ]] && sudo -u "$SUDO_USER" bash -lc 'command -v cargo >/dev/null 2>&1'; then
-        echo "[INFO] Mem-build binary viyos-greeting..."
-        sudo -u "$SUDO_USER" bash -lc "cargo build --release --manifest-path '${PROJECT_ROOT}/greeting/Cargo.toml'"
-    elif command -v cargo >/dev/null 2>&1; then
-        echo "[INFO] Mem-build binary viyos-greeting..."
-        cargo build --release --manifest-path "${PROJECT_ROOT}/greeting/Cargo.toml"
+    if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk4 glib-2.0 2>/dev/null; then
+        if [[ -n "${SUDO_USER:-}" ]] && sudo -u "$SUDO_USER" bash -lc 'export PATH="$HOME/.cargo/bin:$PATH"; command -v cargo >/dev/null 2>&1'; then
+            echo "[INFO] Mem-build binary viyos-greeting..."
+            sudo -u "$SUDO_USER" bash -lc "export PATH=\"\$HOME/.cargo/bin:\$PATH\"; cargo build --release --manifest-path '${PROJECT_ROOT}/greeting/Cargo.toml'"
+        elif PATH="${HOME}/.cargo/bin:${PATH}" command -v cargo >/dev/null 2>&1; then
+            echo "[INFO] Mem-build binary viyos-greeting..."
+            PATH="${HOME}/.cargo/bin:${PATH}" cargo build --release --manifest-path "${PROJECT_ROOT}/greeting/Cargo.toml"
+        fi
+    else
+        echo "[WARN] pkg-config/gtk4/glib-2.0 dev tidak ditemukan di host; melewati build viyos-greeting."
+        echo "       Install dependensi host (Debian/Ubuntu: sudo apt-get install -y pkg-config libgtk-4-dev libglib2.0-dev) atau jalankan ./setup.sh."
     fi
 fi
 if [[ -x "$GREETING_BIN" ]]; then

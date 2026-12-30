@@ -47,14 +47,20 @@ detect_host_and_install_deps() {
     command -v mkfs.fat >/dev/null 2>&1    || missing_pkgs+=("dosfstools")
     command -v mcopy >/dev/null 2>&1       || missing_pkgs+=("mtools")
     command -v qemu-system-x86_64 >/dev/null 2>&1 || missing_pkgs+=("qemu")
+    command -v pkg-config >/dev/null 2>&1  || missing_pkgs+=("pkg-config")
+    if ! command -v pkg-config >/dev/null 2>&1 || ! pkg-config --exists gtk4 glib-2.0 2>/dev/null; then
+        missing_pkgs+=("gtk4-dev")
+    fi
 
     if [[ "${ID:-}" == "cachyos" || "${ID:-}" == "arch" || "${ID_LIKE:-}" == *"arch"* ]]; then
         # Arch/CachyOS specific package names
         local arch_pkgs=()
         for pkg in "${missing_pkgs[@]}"; do
             case "$pkg" in
-                qemu) arch_pkgs+=("qemu-desktop") ;;
-                *)    arch_pkgs+=("$pkg") ;;
+                qemu)       arch_pkgs+=("qemu-desktop") ;;
+                pkg-config) arch_pkgs+=("pkgconf") ;;
+                gtk4-dev)   arch_pkgs+=("gtk4") ;;
+                *)          arch_pkgs+=("$pkg") ;;
             esac
         done
 
@@ -77,9 +83,10 @@ detect_host_and_install_deps() {
         local deb_pkgs=()
         for pkg in "${missing_pkgs[@]}"; do
             case "$pkg" in
-                grub) deb_pkgs+=("grub-pc-bin" "grub-efi-amd64-bin" "grub-common") ;;
-                qemu) deb_pkgs+=("qemu-system-x86") ;;
-                *)    deb_pkgs+=("$pkg") ;;
+                grub)     deb_pkgs+=("grub-pc-bin" "grub-efi-amd64-bin" "grub-common") ;;
+                qemu)     deb_pkgs+=("qemu-system-x86") ;;
+                gtk4-dev) deb_pkgs+=("libgtk-4-dev" "libglib2.0-dev") ;;
+                *)        deb_pkgs+=("$pkg") ;;
             esac
         done
 

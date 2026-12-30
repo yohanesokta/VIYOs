@@ -4,6 +4,9 @@ set -eu
 
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
+# Ensure root filesystem is read-write when booted from GRUB (which defaults to ro)
+mount -o remount,rw / 2>/dev/null || true
+
 # Ensure virtual/runtime filesystems exist before runitrsd binds /dev/shm/runitrs.sock
 mkdir -p /proc /sys /dev /dev/pts /dev/shm /run /tmp /var/log/runitrs
 

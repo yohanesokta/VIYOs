@@ -1,5 +1,7 @@
 use std::fmt;
+use std::fs;
 use std::future::Future;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::time::Duration;
 
@@ -53,6 +55,73 @@ pub type RepoFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, RepositoryErr
 
 pub trait CompatibilityRepository: Send + Sync {
     fn fetch_package<'a>(&'a self, package: &'a str) -> RepoFuture<'a, CompatibilityLookup>;
+}
+
+/// Local directory repository (used when `VI_PACKAGE_DIR` is set for offline/CI/local testing).
+pub struct LocalCompatibilityRepository {
+    root_dir: PathBuf,
+}
+
+impl LocalCompatibilityRepository {
+    pub fn new(root_dir: impl Into<PathBuf>) -> Self {
+        Self {
+            root_dir: root_dir.into(),
+        }
+    }
+}
+
+impl CompatibilityRepository for LocalCompatibilityRepository {
+    fn fetch_package<'a>(&'a self, package: &'a str) -> RepoFuture<'a, CompatibilityLookup> {
+        Box::pin(async move {
+            let rel_dir = HttpCompatibilityRepository::package_rel_dir(package)?;
+            let pkg_dir = self.root_dir.join(rel_dir);
+            if !pkg_dir.is_dir() {
+                return Ok(CompatibilityLookup::Missing);
+            }
+
+            let mut yaml_files = Vec::new();
+            let mut setup_script = None;
+
+            let entries = fs::read_dir(&pkg_dir)
+                .map_err(|e| RepositoryError::Network(format!("{}: {e}", pkg_dir.display())))?;
+
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                if name.ends_with(".yaml") || name.ends_with(".yml") {
+                    let content = fs::read_to_string(&path).map_err(|e| {
+                        RepositoryError::Network(format!("{}: {e}", path.display()))
+                    })?;
+                    yaml_files.push(RemoteYamlFile {
+                        filename: name.to_string(),
+                        content,
+                    });
+                } else if name == "setup.sh" {
+                    let content = fs::read_to_string(&path).map_err(|e| {
+                        RepositoryError::Network(format!("{}: {e}", path.display()))
+                    })?;
+                    setup_script = Some(content);
+                }
+            }
+
+            if yaml_files.is_empty() && setup_script.is_none() {
+                return Ok(CompatibilityLookup::Missing);
+            }
+
+            yaml_files.sort_by(|a, b| a.filename.cmp(&b.filename));
+
+            Ok(CompatibilityLookup::Available(PackageCompatibilityBundle {
+                package: package.to_string(),
+                yaml_files,
+                setup_script,
+            }))
+        })
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -179,18 +248,13 @@ impl CompatibilityRepository for HttpCompatibilityRepository {
             let api_resp = match self.client.get(&api_url).send().await {
                 Ok(resp) => resp,
                 Err(_) => {
-                    // GitHub API might be unreachable or blocked; try GitHub Pages directly.
                     return self.fetch_via_pages_fallback(package, &rel_dir).await;
                 }
             };
 
             let status = api_resp.status();
-            if status == reqwest::StatusCode::NOT_FOUND {
-                // Confirm via GitHub Pages in case API is lagging or mocked differently.
-                return self.fetch_via_pages_fallback(package, &rel_dir).await;
-            }
-
-            if status == reqwest::StatusCode::FORBIDDEN
+            if status == reqwest::StatusCode::NOT_FOUND
+                || status == reqwest::StatusCode::FORBIDDEN
                 || status == reqwest::StatusCode::TOO_MANY_REQUESTS
                 || status.is_server_error()
             {

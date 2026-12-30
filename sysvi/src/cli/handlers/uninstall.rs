@@ -51,6 +51,7 @@ pub fn uninstall_with_deps(
         }
 
         println!("[vi] Checking runit-rs services for '{pkg}'...");
+        service_manager.stop_package_services(pkg);
         let (removed_services, service_error) =
             match service_manager.unregister_package_services(pkg) {
                 Ok(res) => {

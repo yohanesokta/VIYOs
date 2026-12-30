@@ -101,10 +101,13 @@ else
     echo "[INFO] RootFS sudah ada di ${ROOTFS_DIR}, melewati debootstrap (pakai --clean untuk ulang)."
 fi
 
-# 2. Apply rootfs-overlay (includes /etc/apt/preferences.d/no-systemd & /usr/sbin/init)
+# 2. Apply rootfs-overlay (includes /etc/apt/preferences.d/no-systemd, /usr/sbin/init & /usr/sbin/policy-rc.d)
 echo "[INFO] Menyalin rootfs-overlay..."
 cp -a --no-preserve=ownership "${OVERLAY_DIR}/." "${ROOTFS_DIR}/"
 chmod 0755 "${ROOTFS_DIR}/usr/sbin/init"
+if [[ -f "${ROOTFS_DIR}/usr/sbin/policy-rc.d" ]]; then
+    chmod 0755 "${ROOTFS_DIR}/usr/sbin/policy-rc.d"
+fi
 
 # 3. Install runitrs, runitrsd, and vi (sysvi) binaries (Debian usrmerge: /bin -> /usr/bin)
 echo "[INFO] Memasang binary runitrs & runitrsd ke /usr/bin/..."

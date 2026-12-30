@@ -1,45 +1,13 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
+// Single source of truth: re-export config structs directly from `runit-rs`.
+pub use runit_rs::r#struct::config::{
+    Config as RunitServiceConfig, ExecCommand, LimitValue, LimitsConfig, ProcessConfig,
+    ReadinessConfig, RestartConfig, RuntimeDirectoryConfig, ServiceConfig, ServiceType,
+};
 
 use crate::repository::PackageCompatibilityBundle;
-
-/// Service configuration matching `runit-rs`'s `Config` format.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct RunitServiceConfig {
-    pub version: u32,
-    pub service: ServiceConfig,
-    pub process: ProcessConfig,
-    pub restart: RestartConfig,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct ServiceConfig {
-    pub name: String,
-    #[serde(default)]
-    pub startup: bool,
-    #[serde(default)]
-    pub after: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct ProcessConfig {
-    pub command: String,
-    #[serde(default)]
-    pub args: Vec<String>,
-    #[serde(default)]
-    pub working_directory: String,
-    #[serde(default)]
-    pub environment: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct RestartConfig {
-    pub policy: String,
-    pub delay: String,
-    pub max_retries: u32,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidatedServiceFile {
@@ -102,58 +70,12 @@ pub fn validate_config(
     filename: &str,
     config: &RunitServiceConfig,
 ) -> Result<(), CompatibilityError> {
-    let err = |msg: &str| CompatibilityError::Validation {
-        filename: filename.to_string(),
-        message: msg.to_string(),
-    };
-
-    if config.version == 0 {
-        return Err(err("version must be >= 1"));
-    }
-
-    let svc_name = config.service.name.trim();
-    if svc_name.is_empty()
-        || svc_name != config.service.name
-        || svc_name.contains('/')
-        || svc_name.contains('\\')
-        || svc_name.contains("..")
-    {
-        return Err(err("service.name must be a valid non-empty identifier"));
-    }
-
-    if config.process.command.trim().is_empty() {
-        return Err(err("process.command must not be empty"));
-    }
-
-    match config.restart.policy.trim().to_lowercase().as_str() {
-        "no" | "never" | "always" | "on-failure" | "on_failure" => {}
-        other => {
-            return Err(CompatibilityError::Validation {
-                filename: filename.to_string(),
-                message: format!(
-                    "unknown restart.policy '{other}' (expected: no | never | always | on-failure)"
-                ),
-            });
-        }
-    }
-
-    if !is_valid_duration(&config.restart.delay) {
-        return Err(CompatibilityError::Validation {
+    config
+        .validate()
+        .map_err(|message| CompatibilityError::Validation {
             filename: filename.to_string(),
-            message: format!("invalid restart.delay '{}'", config.restart.delay),
-        });
-    }
-
-    for env in &config.process.environment {
-        if !env.contains('=') {
-            return Err(CompatibilityError::Validation {
-                filename: filename.to_string(),
-                message: format!("environment entry '{env}' must be in KEY=VALUE format"),
-            });
-        }
-    }
-
-    Ok(())
+            message,
+        })
 }
 
 pub fn validate_bundle(
@@ -187,25 +109,4 @@ pub fn validate_bundle(
         services,
         setup_script: bundle.setup_script.clone(),
     })
-}
-
-fn is_valid_duration(s: &str) -> bool {
-    let s = s.trim();
-    if s.is_empty() {
-        return false;
-    }
-
-    let num = if let Some(n) = s.strip_suffix("ms") {
-        n
-    } else if let Some(n) = s.strip_suffix('s') {
-        n
-    } else if let Some(n) = s.strip_suffix('m') {
-        n
-    } else if let Some(n) = s.strip_suffix('h') {
-        n
-    } else {
-        s
-    };
-
-    num.trim().parse::<u64>().is_ok()
 }

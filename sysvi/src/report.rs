@@ -8,6 +8,7 @@ use crate::systemd::{SystemdInspection, generate_draft_runit_yaml};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CompatibilityStatus {
     Ok { services: Vec<String> },
+    Converted { services: Vec<String>, warnings: Vec<String> },
     Missing,
     Failed(String),
 }
@@ -89,6 +90,15 @@ pub fn format_install_report_with_contrib(
         match &item.compatibility {
             CompatibilityStatus::Ok { .. } => {
                 let _ = writeln!(out, "  [OK] {}", item.package);
+            }
+            CompatibilityStatus::Converted { services, warnings } => {
+                let _ = writeln!(
+                    out,
+                    "  [CONVERTED] {} (services: {}, warnings: {})",
+                    item.package,
+                    services.join(", "),
+                    warnings.len()
+                );
             }
             CompatibilityStatus::Missing => {
                 let _ = writeln!(out, "  [MISSING] {}", item.package);

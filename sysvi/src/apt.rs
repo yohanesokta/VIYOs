@@ -1,4 +1,6 @@
 use std::fmt;
+use std::fs;
+use std::path::Path;
 use std::process::Command;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +42,42 @@ pub trait AptBackend: Send + Sync {
         Ok(Vec::new())
     }
     fn package_metadata(&self, package: &str) -> Result<Option<PackageMetadata>, AptError>;
+}
+
+const POLICY_RC_D_PATH: &str = "/usr/sbin/policy-rc.d";
+
+/// RAII guard that temporarily installs `/usr/sbin/policy-rc.d` (exit 101) during
+/// `apt-get install` if not already present, preventing Debian maintainer scripts
+/// (`invoke-rc.d`) from launching daemons via sysvinit scripts that conflict with `runitrsd`.
+struct PolicyRcGuard {
+    created: bool,
+}
+
+impl PolicyRcGuard {
+    fn acquire() -> Self {
+        let path = Path::new(POLICY_RC_D_PATH);
+        if path.exists() {
+            return Self { created: false };
+        }
+        let script = "#!/bin/sh\n# Temporary VIYOs guard during apt-get install\nexit 101\n";
+        if fs::write(path, script).is_ok() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o755));
+            }
+            return Self { created: true };
+        }
+        Self { created: false }
+    }
+}
+
+impl Drop for PolicyRcGuard {
+    fn drop(&mut self) {
+        if self.created {
+            let _ = fs::remove_file(POLICY_RC_D_PATH);
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -99,6 +137,7 @@ impl AptBackend for SystemAptBackend {
         if packages.is_empty() {
             return Ok(());
         }
+        let _policy_guard = PolicyRcGuard::acquire();
         if Self::apt_lists_empty() {
             println!("[vi] APT package index is empty, running 'apt-get update'...");
             Self::run_interactive("apt-get", &["update"], "update")?;
@@ -109,6 +148,7 @@ impl AptBackend for SystemAptBackend {
     }
 
     fn remove_package(&self, package: &str) -> Result<(), AptError> {
+        let _policy_guard = PolicyRcGuard::acquire();
         Self::run_interactive("apt-get", &["remove", "-y", package], "remove")
     }
 

@@ -8,6 +8,24 @@ use serde::{Deserialize, Serialize};
 use crate::compatibility::ValidatedBundle;
 use crate::global::{RUNITRS_SERVICE_PATH, VI_STATE_PATH};
 
+/// Built-in system services shipped in `rootfs-overlay/etc/runitrs/services`
+/// that `vi install` must never overwrite.
+pub const BUILTIN_SERVICES: &[&str] = &[
+    "alsa",
+    "bluetooth",
+    "dbus",
+    "elogind",
+    "fstab",
+    "lightdm",
+    "networking",
+    "networkmanager",
+    "rfkill",
+    "tty1",
+    "ttyS0",
+    "udevd",
+    "udisks2",
+];
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstalledServiceRecord {
     pub service_name: String,
@@ -37,6 +55,7 @@ pub struct ServiceUnregistrationResult {
 pub enum ServiceError {
     Io(std::io::Error),
     Conflict { service_name: String, path: PathBuf },
+    ProtectedBuiltin { service_name: String },
     SetupScriptFailed { package: String, message: String },
     StateCorrupted(String),
 }
@@ -49,6 +68,10 @@ impl fmt::Display for ServiceError {
                 f,
                 "refusing to overwrite existing service '{service_name}' at {}",
                 path.display()
+            ),
+            Self::ProtectedBuiltin { service_name } => write!(
+                f,
+                "refusing to overwrite built-in VIYOs system service '{service_name}'"
             ),
             Self::SetupScriptFailed { package, message } => {
                 write!(f, "bootstrap setup.sh for '{package}' failed: {message}")
@@ -108,6 +131,10 @@ impl ServiceManager {
         self.packages_state_dir().join(format!("{package}.json"))
     }
 
+    pub fn is_builtin_service(service_name: &str) -> bool {
+        BUILTIN_SERVICES.contains(&service_name)
+    }
+
     pub fn load_manifest(
         &self,
         package: &str,
@@ -138,6 +165,11 @@ impl ServiceManager {
 
         let mut planned_records = Vec::with_capacity(bundle.services.len());
         for svc in &bundle.services {
+            if Self::is_builtin_service(&svc.config.service.name) {
+                return Err(ServiceError::ProtectedBuiltin {
+                    service_name: svc.config.service.name.clone(),
+                });
+            }
             let target_path = self
                 .service_dir
                 .join(format!("{}.yaml", svc.config.service.name));
@@ -226,6 +258,28 @@ impl ServiceManager {
         })
     }
 
+    /// Best-effort stop of all registered services for `package` if `runitrsd` is running.
+    pub fn stop_package_services(&self, package: &str) {
+        let sock = runit_rs::global::socket_path();
+        if !Path::new(&sock).exists() {
+            return;
+        }
+        let Ok(Some(manifest)) = self.load_manifest(package) else {
+            return;
+        };
+        for record in &manifest.services {
+            if record.service_name.ends_with('@') {
+                continue;
+            }
+            let payload = serde_json::json!({
+                "task": "stop",
+                "service": record.service_name,
+            })
+            .to_string();
+            let _ = runit_rs::cli::ipc_call::socket_ipc(payload.as_bytes());
+        }
+    }
+
     pub fn unregister_package_services(
         &self,
         package: &str,
@@ -239,7 +293,6 @@ impl ServiceManager {
 
         let mut removed_services = Vec::new();
         for record in manifest.services {
-            // Only remove files inside our configured service_dir to avoid touching unrelated paths.
             if record.file_path.starts_with(&self.service_dir) && record.file_path.exists() {
                 fs::remove_file(&record.file_path)?;
                 removed_services.push(record.service_name);
